@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { GameSystem, isSupportedGameSystem, type SupportedGameSystem } from '../../game-systems';
 import { withUnionChecks } from './unionIssues';
 import { getBlankTemplate } from '../../utils/character-templates';
+import { shadowdarkCharacterDataSchema, type ShadowdarkCharacterData } from './shadowdark.schema';
 import {
   fifthEditionCharacterDataSchema,
   type FifthEditionCharacterData,
@@ -30,6 +31,7 @@ export {
   fantasyD20CharacterDataSchema,
   HorrorD100SheetSchema,
   flexibleCharacterDataSchema,
+  shadowdarkCharacterDataSchema,
 };
 
 // Re-export types
@@ -38,6 +40,7 @@ export type {
   FantasyD20CharacterData,
   HorrorD100Sheet,
   FlexibleCharacterData,
+  ShadowdarkCharacterData,
 };
 
 /**
@@ -60,6 +63,7 @@ export function validateCharacterData(
   | FifthEditionCharacterData
   | FantasyD20CharacterData
   | HorrorD100Sheet
+  | ShadowdarkCharacterData
 > {
   try {
     switch (gameSystem) {
@@ -75,6 +79,8 @@ export function validateCharacterData(
         const validated = HorrorD100SheetSchema.parse(data);
         return { success: true, data: validated };
       }
+      case GameSystem.SHADOWDARK:
+        return { success: true, data: shadowdarkCharacterDataSchema.parse(data) };
       default: {
         // TypeScript should prevent this, but handle it anyway
         const error = new z.ZodError([
@@ -131,7 +137,8 @@ export function getBlankCharacterTemplate(
 ):
   | FifthEditionCharacterData
   | FantasyD20CharacterData
-  | HorrorD100Sheet {
+  | HorrorD100Sheet
+  | ShadowdarkCharacterData {
   const result = validateCharacterData(gameSystem, structuredClone(getBlankTemplate(gameSystem).data));
   if (!result.success) throw new Error(`The ${gameSystem} blank template does not pass its own schema`);
   return result.data;
@@ -151,6 +158,7 @@ const SHEET_NAME_FIELD: Record<SupportedGameSystem, string> = {
   [GameSystem.FIFTH_EDITION]: 'characterName',
   [GameSystem.FANTASY_D20]: 'characterName',
   [GameSystem.HORROR_D100]: 'characterName',
+  [GameSystem.SHADOWDARK]: 'characterName',
 };
 
 /** The name field of a stored row's system; none for one CozyVTT no longer supports. */

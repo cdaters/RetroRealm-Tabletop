@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "packs": [
+    {
+      "schemaVersion": 1,
+      "id": "glass-marsh",
+      "version": 1,
+      "name": "Glass Marsh Workshop",
+      "attribution": "Original fictional CozyVTT test content",
+      "definitions": [
+        { "id": "glass-marsh:ancestry:reedkin", "category": "ancestry", "revision": 1, "name": "Reedkin" },
+        { "id": "glass-marsh:casting-profile:echo", "category": "casting-profile", "revision": 1, "name": "Echo casting", "ability": "wis" },
+        { "id": "glass-marsh:resource:resonance", "category": "resource", "revision": 1, "name": "Resonance", "startingMaximum": 2, "reset": "manual" },
+        { "id": "glass-marsh:class:chimekeeper", "category": "class", "revision": 1, "name": "Chimekeeper", "castingProfile": "glass-marsh:casting-profile:echo", "resources": ["glass-marsh:resource:resonance"] }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "salt-studio",
+      "version": 1,
+      "name": "Salt Studio Workshop",
+      "attribution": "Original fictional CozyVTT test content",
+      "dependencies": [{ "packId": "glass-marsh", "minimumVersion": 1, "optional": true }],
+      "definitions": [
+        { "id": "salt-studio:equipment:prism", "category": "equipment", "revision": 1, "name": "Pocket prism", "slots": 1, "capability": "light-source" },
+        { "id": "salt-studio:equipment:wide-prism", "category": "equipment", "revision": 1, "name": "Wide prism", "slots": 2, "capability": "light-source", "derivedFrom": "salt-studio:equipment:prism" }
+      ]
+    }
+  ],
+  "personal": ["glass-marsh", "salt-studio"],
+  "campaigns": {
+    "1c350b5b-b2dc-477a-a97a-449d25cedf41": ["salt-studio"]
+  }
+}

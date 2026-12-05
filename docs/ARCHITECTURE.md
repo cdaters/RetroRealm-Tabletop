@@ -515,6 +515,57 @@ erDiagram
         bool playersMayDraw
     }
 
+    LightClock {
+        string id PK
+        string campaignId FK
+        datetime deadline
+        int remainingMs
+        int revision
+        bool shared
+    }
+
+    GearLightItem {
+        string sourceId PK
+        string mapId FK
+        string characterId FK
+        string itemId
+        json item
+    }
+
+    GearLightReceipt {
+        string campaignId FK
+        string commandId PK
+        string actorId
+        json command
+        string sourceId
+    }
+
+    ShadowdarkLibrary {
+        int id PK
+        string revision
+        json manifest
+    }
+
+    LightCreation {
+        string campaignId PK, FK
+        string sourceId PK
+    }
+
+    CharacterHandoff {
+        string id PK
+        string characterId FK
+        string campaignId
+        string offeredBy
+        string fromUserId
+        string toUserId
+        datetime sheetVersion
+        datetime expiresAt
+    }
+    TabletopDisplay {
+        string campaignId PK
+        string keyHash
+        json camera
+    }
     CampaignMembership {
         string id PK
         string userId FK
@@ -565,6 +616,8 @@ erDiagram
         json fogData
         bool lightingEnabled
         bool fogEnabled
+        bool wallsBlockMovement
+        int doorReachFeet
         bool explorationEnabled
     }
 
@@ -726,6 +779,8 @@ erDiagram
 
     User ||--o{ Campaign : "owns"
     User ||--o{ CampaignMembership : "belongs to"
+    Character ||--o| CharacterHandoff : "offers"
+    Campaign ||--o| TabletopDisplay : "presents"
     Campaign ||--o{ CampaignMembership : "has"
     User ||--o{ CampaignInvitation : "is invited"
     Campaign ||--o{ CampaignInvitation : "has"
@@ -734,6 +789,11 @@ erDiagram
     User ||--o{ CharacterTemplate : "published"
     Campaign ||--o{ Character : "has assigned"
     Campaign ||--o{ Map : "has"
+    Campaign ||--o{ LightClock : "owns"
+    Map ||--o{ GearLightItem : "contains"
+    Character ||--o{ GearLightItem : "carries"
+    Campaign ||--o{ GearLightReceipt : "records"
+    Campaign ||--o{ LightCreation : "records"
     Map ||--o{ Campaign : "is shown by"
     Map ||--o{ MapExploration : "remembered in"
     User ||--o{ MapExploration : "explores"
@@ -1006,6 +1066,14 @@ The rule, in order: walls first, always (nothing outside a viewer's line of sigh
 Three files exist once in each package and must stay byte-identical: `visibilityRule.ts`, `raycasting.ts` (the line-of-sight polygons, with perimeter samples so a capped view is a disc) and `spatialIndex.ts`. So must `tokenMask.ts`, the obscured-token mask the server applies and the GM's preview reuses. `backend/src/utils/__tests__/visionParity.test.ts` fails if any copy drifts (it holds `vibeAudio.ts`, the rule for which track a vibe period names, `doorFog.ts`, `drawingRules.ts`, who may draw and erase on a map and who is sent a drawing, and `dice-parser.ts` in step too), the same way `characterHp.ts` and `styleAllowlists.ts` are held in step. Both sides take a token's centre from `tokenCentre.ts`, kept identical by `keepInStep.test.ts`: a token covers its height in rows upward from its grid position, so its centre is half that height below its top edge, which a second formula once got wrong for tokens two squares or taller. The rule takes its point-in-polygon test as a parameter, so it depends on neither side's raycaster module.
 
 A fifth shared file, `__fixtures__/vision-scenarios.json`, holds worked scenarios (a torch's rings, a sealed lit room, an open door, two viewers combining, no viewer at all, a Huge token against a wall). The backend suite checks which tokens each scenario sends; the frontend suite checks the tier at each sample point and that a token is seen exactly when it is sent. A scenario the two sides answer differently fails one of them.
+
+### Portable light sources and clocks
+
+A fixed light keeps its original structure in `Map.lights`. A managed source adds its holder or fixed plane, monotonic revision and optional fuel configuration. The committed token position and footprint determine the center for raycasting. Moving between maps writes the tokens and their sources in the same ordered map-lock transaction. Duplicating a token copies no sources.
+
+`LightClock` is campaign-scoped and stores one indexed deadline or paused budget per burn clock. A stable source ID can reference a shared or independent clock. Light commands use the existing map lock and a campaign-scoped advisory lock for clock operations. The command checks source revisions and, for operations on its clock, the clock revision. A creation receipt prevents replay from creating extra sources after moving or deleting one. Read-time projection treats an overdue clock as exhausted even before the startup or scheduled reconciliation updates its record. The scheduler wakes at the next indexed deadline, checks for external writes periodically and retries a failed delivery.
+
+Server projection produces anonymous geometry for eligible player views, omitting hidden and obscured carriers and the other plane. The same projection feeds token visibility, door checks and initiative visibility. Affected current maps are republished to the table. Prepared map light changes only reach GM connections. The GM receives clock and source information, with a server timestamp for display without network ticks. Raw timer state stays in whole-instance backups. Campaign export uses a versioned managed source section with remapped holder and clock IDs and relative time for the imported copy.
 
 ### WebSocket Event Reference
 
@@ -1359,3 +1427,9 @@ Every pointer reaches a tool as one shape, `MapPointer` (`map/mapPointer.ts`), w
 The side panels' rows that open a menu, the **Campaign Roster**'s characters and the initiative tracker's combatants, long-press through `hooks/useLongPress.ts`, which is built on the same recogniser and the same swallow, so a finger is offered there exactly what a right-click opens. A row's `contextmenu` handler asks the hook first: while a finger is down on the row it is the browser's own long-press, which the hook cancels and turns into one open per press, as the map does; otherwise it is a mouse's right button or the keyboard's menu key and the row opens its menu itself. On a coarse primary pointer (`useCoarsePointer`, the query Tailwind's `pointer-coarse:` variant asks) the GM drags a row by its grip (`data-drag-grip`) only, which takes no long-press, and the rest of the row and its picture are not `draggable`, so an iPad's own drag lift cannot meet the long-press; with a mouse the whole row drags, and a drag begun on the grip still shows the whole row (`utils/rowDrag.ts`). The rows select no text and open no callout; the tracker's value input stays selectable.
 
 A character sheet that rolls, the 5E and Fantasy d20 views, takes the same long-press once, at its root (`components/character-sheets/useSheetRolls.tsx`). It gives the hook `within: '[data-roll]'`, so only a press that lands in a row carrying `rollTarget`'s attributes, a d20 test's Normal roll and its purpose, is timed, and the hook hands back that row; a press anywhere else opens nothing and swallows nothing. The root's `contextmenu` handler opens the same menu (`SheetRollPopup`) for a right-click on such a row and leaves every other right-click and long-press to the browser. The menu applies its choice with `applyRollMode` (`utils/rollModes.ts`), and a click applies the sheet's **Roll mode**, which `CharacterSheetViewerModal` holds for as long as the sheet is open and never stores. Either way the server is sent an ordinary dice expression, `2d20kh1+5`, that anyone may type in the **Dice** panel.
+
+### Shadowdark creation and equipment
+
+Character and template creation share the Shadowdark builder and the sheet's existing rules and review components. A creation draft lives in the modal. Its catalog index and selected definitions use the same browser-sharing, source and dependency checks as the character editor. The ordinary create endpoints revalidate submitted choices. The pack's optional generation metadata stores starting tables and prices independently of descriptive equipment revisions. Its populated tables belong to the operator's local packs.
+
+The player equipment endpoint checks live membership, token control, active map, visibility, item definition and current sheet version. Inventory changes, the existing managed-light command and its retry receipt commit together. A deployed item has one source ID across pickups and handoffs. Its clock still belongs to the existing light engine.

@@ -10,7 +10,9 @@
  */
 
 import { useState, useRef, useCallback, useEffect, useId } from 'react';
+import type { ReactNode } from 'react';
 import type { LightSource } from '@/types/walls';
+import { MAX_RADIUS, MIN_RADIUS, SHADOWDARK_LIGHT_PRESETS, presetRadius, validLightRadius } from './map/shadowdarkLighting';
 
 export type LightToolMode = 'light-place' | 'light-select' | null;
 
@@ -21,7 +23,7 @@ export interface LightPlacementDefaults {
   color: string;
 }
 
-const DEFAULT_PLACEMENT: LightPlacementDefaults = {
+export const DEFAULT_LIGHT_PLACEMENT: LightPlacementDefaults = {
   brightRadius: 4,
   dimRadius: 8,
   color: '#ffcc66',
@@ -66,6 +68,11 @@ interface GmLightControlsProps {
   onDefaultsChange?: (defaults: LightPlacementDefaults) => void;
   /** Current placement defaults (parent is source of truth). */
   placementDefaults?: LightPlacementDefaults;
+  /** Other systems use the usual two radii. The map id scopes any open radius draft. */
+  shadowdarkMap?: { id: string; feetPerSquare: number };
+  management?: ReactNode;
+  managedCount?: number;
+  openManagement?: object | null;
 }
 
 /**
@@ -93,6 +100,90 @@ function useDebouncedCallback<T extends (...args: never[]) => unknown>(
   }, [delay]) as T;
 }
 
+interface ShadowdarkLightSettingsProps {
+  feetPerSquare: number;
+  bright: number;
+  dim: number;
+  onRadiusChange: (radius: number) => void;
+}
+
+const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+const buttonClass = 'rounded border border-stone-600/50 bg-stone-700/60 px-1.5 py-1 text-[11px] text-stone-200 hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-50';
+
+function ShadowdarkLightSettings({ feetPerSquare, bright, dim, onRadiusChange }: ShadowdarkLightSettingsProps) {
+  const input = useRef<HTMLInputElement>(null);
+  const hintId = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [presetName, setPresetName] = useState<string | null>(null);
+  const hasScale = Number.isFinite(feetPerSquare) && feetPerSquare > 0;
+  const presets = SHADOWDARK_LIGHT_PRESETS.map((preset) => ({ ...preset, radius: presetRadius(preset.feet, feetPerSquare) }));
+  const activePreset = presets.find((preset) => preset.name === presetName && preset.radius === dim);
+  const value = draft ?? String(Number(dim.toFixed(3)));
+  const radius = Number(value);
+  const invalid = draft !== null && !validLightRadius(radius);
+
+  if (bright !== dim) {
+    return <div className="space-y-1.5 text-[11px] text-stone-300">
+      <p className="font-medium text-amber-200">Existing two-radius light</p>
+      <p>Bright {number.format(bright)} squares · Dim {number.format(dim)} squares</p>
+      <p>Convert to bright light out to the current dim edge ({number.format(dim)} squares).</p>
+      <button type="button" className={buttonClass} disabled={!validLightRadius(dim)}
+        onClick={() => onRadiusChange(dim)}>
+        Convert to single radius
+      </button>
+    </div>;
+  }
+
+  return <div className="space-y-2">
+    <div>
+      <span className="mb-1 block text-[10px] text-stone-400">Presets</span>
+      <div className="flex flex-wrap gap-1" role="group" aria-label="Shadowdark light presets">
+        {presets.map((preset) => <button key={preset.name} type="button" disabled={preset.radius === null}
+          aria-pressed={activePreset?.name === preset.name}
+          className={`${buttonClass} aria-pressed:border-amber-400/50 aria-pressed:bg-amber-400/20 aria-pressed:text-amber-200`}
+          title={`About ${preset.feet} ft · ${preset.detail}`}
+          onClick={() => {
+            if (preset.radius === null) return;
+            setDraft(null);
+            setPresetName(preset.name);
+            onRadiusChange(preset.radius);
+          }}>
+          {preset.name}
+        </button>)}
+        <button type="button" className={buttonClass} onClick={() => input.current?.focus()}>Custom</button>
+      </div>
+      <p className="mt-1 text-[10px] text-stone-300">
+        {activePreset?.detail ?? 'Torch, lantern oil and Light last 1 real-time hour.'}
+      </p>
+      {(!hasScale || presets.some((preset) => preset.radius === null)) &&
+        <p className="mt-1 text-[10px] text-amber-200">
+          {hasScale ? 'Some presets fall outside the supported radius at this map scale.' : 'Presets need a valid map scale. Set a custom radius in squares.'}
+        </p>}
+    </div>
+    <form className="space-y-1" noValidate onSubmit={(event) => {
+      event.preventDefault();
+      if (draft === null || invalid) return;
+      setDraft(null);
+      setPresetName(null);
+      onRadiusChange(radius);
+    }}>
+      <label className="block text-[11px] text-stone-300" htmlFor={`${hintId}-radius`}>Radius (squares)</label>
+      <div className="flex items-center gap-1.5">
+        <input ref={input} id={`${hintId}-radius`} type="number" min={MIN_RADIUS} max={MAX_RADIUS}
+          step="any" value={value} aria-describedby={hintId} aria-invalid={invalid}
+          className="w-20 rounded-sm border border-stone-600 bg-stone-800 px-1.5 py-0.5 text-xs text-stone-200"
+          onChange={(event) => setDraft(event.target.value)} />
+        <button type="submit" className={buttonClass} disabled={draft === null || invalid}>Apply</button>
+      </div>
+      <p id={hintId} className={`text-[10px] ${invalid ? 'text-amber-200' : 'text-stone-300'}`}>
+        {invalid ? `Enter ${MIN_RADIUS} to ${MAX_RADIUS} squares.` : hasScale
+          ? `≈ ${number.format((draft === null ? dim : radius) * feetPerSquare)} ft · ${number.format(feetPerSquare)} ft per square`
+          : `Allowed radius: ${MIN_RADIUS}–${MAX_RADIUS} squares.`}
+      </p>
+    </form>
+  </div>;
+}
+
 export default function GmLightControls({
   lightMode,
   onLightModeChange,
@@ -106,13 +197,24 @@ export default function GmLightControls({
   globalIllumination = true,
   onGlobalIlluminationChange,
   onDefaultsChange,
-  placementDefaults = DEFAULT_PLACEMENT,
+  placementDefaults = DEFAULT_LIGHT_PLACEMENT,
+  shadowdarkMap,
+  management,
+  managedCount = 0,
+  openManagement,
 }: GmLightControlsProps) {
   const [confirmClear, setConfirmClear] = useState(false);
   // Folded away to begin with, like the other map tools: a GM arriving at the
   // table wants to see the map, not three open panels over it.
   const [collapsed, setCollapsed] = useState(true);
   const bodyId = useId();
+  const [managing, setManaging] = useState(false);
+  useEffect(() => {
+    if (!openManagement) return;
+    setCollapsed(false);
+    setManaging(true);
+  }, [openManagement]);
+  const legacyCount = lightCount - managedCount;
 
   const handleClearAll = () => {
     if (!confirmClear) { setConfirmClear(true); return; }
@@ -280,6 +382,19 @@ export default function GmLightControls({
                 </label>
               )}
 
+              {shadowdarkMap ? (
+                <ShadowdarkLightSettings
+                  key={`${shadowdarkMap.id}:${shadowdarkMap.feetPerSquare}:${isEditing ? selectedLight.id : 'placement'}`}
+                  feetPerSquare={shadowdarkMap.feetPerSquare}
+                  bright={isEditing ? selectedLight.brightRadius : placementDefaults.brightRadius}
+                  dim={isEditing ? selectedLight.dimRadius : placementDefaults.dimRadius}
+                  onRadiusChange={(radius) => {
+                    const changes = { brightRadius: radius, dimRadius: radius };
+                    if (isEditing) updateSelected(changes);
+                    else updateDefaults(changes);
+                  }}
+                />
+              ) : <>
               {/* Preset buttons */}
               <div>
                 <span className="text-[10px] text-stone-400 block mb-1">Presets</span>
@@ -365,6 +480,8 @@ export default function GmLightControls({
                 />
               </div>
 
+              </>}
+
               {/* Color presets */}
               <div>
                 <span className="text-[10px] text-stone-400 block mb-1">Color</span>
@@ -434,8 +551,15 @@ export default function GmLightControls({
             </div>
           )}
 
-          {/* Clear all */}
-          {lightCount > 0 && (
+          {management && <>
+            <button className={buttonClass} type="button" aria-expanded={managing} onClick={() => setManaging(!managing)}>
+              {managing ? 'Hide source manager' : 'Manage light sources'}
+            </button>
+            {managing && management}
+          </>}
+
+          {/* Clears the lights placed with the geometry tools. */}
+          {legacyCount > 0 && (
             <button
               type="button"
               onClick={handleClearAll}
@@ -446,7 +570,7 @@ export default function GmLightControls({
                   : 'bg-stone-700/60 text-stone-400 border border-stone-600/40 hover:text-stone-300'
               }`}
             >
-              {confirmClear ? 'Confirm Clear All' : `Clear All (${lightCount})`}
+              {confirmClear ? 'Confirm Clear All' : managedCount ? `Clear map lights (${legacyCount})` : `Clear All (${legacyCount})`}
             </button>
           )}
         </div>

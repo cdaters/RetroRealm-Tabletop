@@ -50,7 +50,7 @@ describe('a spectator never controls a token', () => {
     spectatorId = spectatorUser.id;
     outsiderId = outsiderUser.id;
 
-    const campaign = await createTestCampaign(gmId, { name: 'Spectator Control' });
+    const campaign = await createTestCampaign(gmId, { name: 'Spectator Control', gameSystem: 'FIFTH_EDITION' });
     campaignId = campaign.id;
 
     // A character the spectator brought while they were still a player, and

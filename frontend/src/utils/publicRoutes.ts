@@ -18,7 +18,7 @@
  */
 
 /** Paths reachable without a session. Prefix entries cover their children. */
-export const PUBLIC_PATH_PREFIXES = ['/auth'] as const;
+export const PUBLIC_PATH_PREFIXES = ['/auth', '/tabletop/'] as const;
 
 export const PUBLIC_PATHS = [
   '/',

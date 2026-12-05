@@ -567,6 +567,37 @@
           "tier": "dark"
         }
       ]
+    },
+    {
+      "name": "A mount with vision turned off remains controlled without revealing a lit room",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "mount",
+          "x": 2,
+          "y": 4,
+          "controlledBy": "p1",
+          "visionEnabled": false,
+          "sightRadius": 12
+        },
+        {
+          "id": "goblin",
+          "x": 3,
+          "y": 4
+        }
+      ],
+      "expectVisible": [
+        "mount"
+      ],
+      "samples": [
+        {
+          "x": 150,
+          "y": 150,
+          "tier": "dark"
+        }
+      ]
     }
   ]
 }

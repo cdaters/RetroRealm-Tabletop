@@ -7,7 +7,7 @@ assignees: ''
 
 ---
 
-> **A security problem?** Do not report it here, because this page is public. Follow [SECURITY.md](https://github.com/CheekyChinchilla/CozyVTT/blob/main/SECURITY.md) instead.
+> **A security problem?** Do not report it here, because this page is public. Follow [SECURITY.md](https://github.com/cdaters/RetroRealm-Tabletop/blob/main/SECURITY.md) instead.
 >
 > **Remove secrets before you paste anything.** Never post the contents of your `.env`, your `SESSION_SECRET` or `DATABASE_PASSWORD`, a backup file or a session cookie. CozyVTT shortens email addresses in its logs, but nothing else is removed from them or from screenshots.
 

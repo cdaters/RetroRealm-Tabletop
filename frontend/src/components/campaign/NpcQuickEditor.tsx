@@ -29,6 +29,7 @@ import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { conditionKey, conditionsOffered, effectsOffered } from '@/utils/conditions';
 import { TOKEN_LIMITS } from '@/constants/tokenLimits';
 import { playedGameSystem } from '@/constants/game-systems';
+import { systemsCompatible } from '@/utils/gameSystemCompatibility';
 import { tokenControllerStanding } from '@/utils/tokenCopy';
 import api from '@/services/api';
 import { useGameStore } from '@/stores/gameStore';
@@ -157,6 +158,10 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   const [disposition, showOwnDisposition, dropOwnDisposition] = useOwnChange<TokenDisposition | null>(current.disposition ?? null);
   const [conditions, showOwnConditions, dropOwnConditions] = useOwnChange<string[]>(current.conditions ?? []);
   const [controlledBy, showOwnController, dropOwnController] = useOwnChange<string | null>(current.controlledBy ?? null);
+  const [savingLink, setSavingLink] = useState(false);
+  const eligibleSheets = campaign?.characters?.filter((sheet) =>
+    systemsCompatible(sheet.gameSystem, campaign.gameSystem) &&
+    campaign.memberships?.some((member) => member.userId === sheet.userId)) ?? [];
   const controller = tokenControllerStanding(controlledBy, campaign?.memberships);
 
   // Typed text is the GM's from the first key until it is saved, and stays
@@ -1050,7 +1055,16 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {tokenType !== TokenType.OBJECT && (
           <section>
             <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">Sight</h3>
+            <label className="mb-2 flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={current.visionEnabled !== false}
+                onChange={(event) => { void saveUpdate({ visionEnabled: event.target.checked }); }}
+              />
+              Use this token for vision
+            </label>
             <TokenVisionField
+              disabled={current.visionEnabled === false}
               value={current.sightRadius ?? 0}
               onCommit={(squares) => { void saveUpdate({ sightRadius: squares }); }}
               feetPerSquare={viewedMap?.feetPerSquare ?? 5}
@@ -1156,6 +1170,27 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             className="input-cozy w-full text-sm resize-none"
           />
         </section>
+
+        {tokenType === TokenType.PLAYER && <section>
+          <label className="block text-xs font-semibold text-stone-gray">
+            Linked character sheet
+            <select className="input-cozy mt-1 w-full text-sm" value={current.characterId ?? ''}
+              disabled={savingLink} onChange={async (event) => {
+                setSavingLink(true);
+                try {
+                  await saveUpdate({ characterLink: { from: current.characterId ?? null, to: event.target.value || null } });
+                } finally {
+                  setSavingLink(false);
+                }
+              }}>
+              <option value="">No linked sheet</option>
+              {current.characterId && !eligibleSheets.some((sheet) => sheet.id === current.characterId) &&
+                <option disabled value={current.characterId}>Previously linked sheet</option>}
+              {eligibleSheets.map((sheet) => <option key={sheet.id} value={sheet.id}>{sheet.name}</option>)}
+            </select>
+          </label>
+          <p className="mt-1 text-xs text-stone-gray">A linked token uses the sheet’s HP. Unlinking restores its standalone HP.</p>
+        </section>}
 
         {/* ── Controlled By ── */}
         <section>

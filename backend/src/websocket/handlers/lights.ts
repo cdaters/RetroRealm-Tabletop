@@ -1,3 +1,6 @@
+import { loadLightClocks } from '../../services/lightClocks';
+import { isManagedLight, lightsForMap, managedLights } from '../../utils/mapLights';
+import { publishLightChanges } from '../managedLights';
 // ============================================
 // Light source handlers: light:add / light:remove / light:update /
 // lights:replace / lights:request
@@ -11,8 +14,8 @@ import type { LightSource } from '../../types/walls';
 import logger from '../../utils/logger';
 import { emitToMapReadersAs } from '../utils';
 import {
-  lightChangeReachesPlayers, lightChangeSentTo, lightListChangeReachesPlayers, lightReachesPlayers, lightRemovalSentTo,
-  lightsReplacedSentTo, lightsSentTo,
+  getSpiritVisibility, lightChangeReachesPlayers, lightChangeSentTo, lightListChangeReachesPlayers, lightReachesPlayers, lightRemovalSentTo,
+  lightsReplacedSentTo,
 } from '../../utils/spirit-layer';
 import { mapEditLimiter, MAP_EDITS_PER_SECOND, TOO_MANY_MAP_EDITS_MESSAGE, limiterKey, stateRequestAllowed, resendSightAfterChange } from '../shared';
 import { emitNewestState } from '../outgoingQueue';
@@ -116,6 +119,9 @@ export function registerLightHandlers(io: Server, socket: AuthenticatedSocket): 
         if (!map || map.campaignId !== campaignId) return { refused: 'Map not found' };
 
         const existing = (Array.isArray(map.lights) ? map.lights : []) as unknown as LightSource[];
+        if (existing.some((light) => light.id === lightId && isManagedLight(light))) {
+          return { refused: 'Use the light manager for this source.' };
+        }
         const filtered = existing.filter((l) => l.id !== lightId);
         await tx.map.update({ where: { id: mapId }, data: { lights: toJson(filtered) } });
         return { done: existing.find((l) => l.id === lightId) };
@@ -167,6 +173,7 @@ export function registerLightHandlers(io: Server, socket: AuthenticatedSocket): 
         const existing = (Array.isArray(map.lights) ? map.lights : []) as unknown as LightSource[];
         const idx = existing.findIndex((l) => l.id === updated.id);
         if (idx === -1) return { refused: 'Light source not found' };
+        if (isManagedLight(existing[idx])) return { refused: 'Use the light manager for this source.' };
         // Within the map's bounds; one stored outside them before they existed
         // may stay where it is.
         if (lightOutsideMap([updated], map, [existing[idx]])) return { refused: LIGHT_OUTSIDE_MAP_MESSAGE };
@@ -222,9 +229,12 @@ export function registerLightHandlers(io: Server, socket: AuthenticatedSocket): 
       const outcome = await withMapsLocked([mapId], async (tx): Promise<{ refused: string } | { done: unknown }> => {
         const map = await tx.map.findUnique({ where: { id: mapId }, select: { ...EXTENT, lights: true } });
         if (!map || map.campaignId !== campaignId) return { refused: 'Map not found' };
+        const managed = managedLights(map.lights);
+        if (next.length + managed.length > MAX_LIGHT_SOURCES) return { refused: TOO_MANY_LIGHTS_MESSAGE };
+        if (next.some((light) => managed.some((other) => other.id === light.id))) return { refused: DUPLICATE_LIGHT_ID_MESSAGE };
         if (lightOutsideMap(next, map, map.lights)) return { refused: LIGHT_OUTSIDE_MAP_MESSAGE };
 
-        await tx.map.update({ where: { id: mapId }, data: { lights: toJson(next) } });
+        await tx.map.update({ where: { id: mapId }, data: { lights: toJson([...next, ...managed]) } });
         return { done: map.lights };
       });
       if ('refused' in outcome) {
@@ -235,9 +245,13 @@ export function registerLightHandlers(io: Server, socket: AuthenticatedSocket): 
       // A player whose lights that are on are as they were, as after Clear
       // All on lights that are off, is told nothing, and is not sent the map again.
       const before = outcome.done;
-      await emitToMapReadersAs(io, campaignId, mapId, 'lights:replaced', (role) =>
-        lightsReplacedSentTo(role, mapId, before, next, echoedOpId(data))
-      );
+      if (managedLights(before).length) {
+        await publishLightChanges(io, [{ id: mapId, campaignId }]);
+      } else {
+        await emitToMapReadersAs(io, campaignId, mapId, 'lights:replaced', (role) =>
+          lightsReplacedSentTo(role, mapId, before, next, echoedOpId(data))
+        );
+      }
       if (lightListChangeReachesPlayers(before, next)) resendSightAfterChange(io, campaignId, mapId);
     } catch (error) {
       logger.error('lights:replace failed', { err: error });
@@ -257,15 +271,28 @@ export function registerLightHandlers(io: Server, socket: AuthenticatedSocket): 
 
       const map = await prisma.map.findUnique({
         where: { id: mapId },
-        select: { campaignId: true, lights: true, campaign: { select: { currentMapId: true } } },
+        select: { ...EXTENT, tokens: true, lights: true, campaign: { select: { currentMapId: true } } },
       });
       if (!map || map.campaignId !== socket.campaignId) return;
       // A prepared map is the GM's alone; a player is answered only about
       // the map the campaign is showing.
       if (!canReadMap(socket.role, mapId, map.campaign.currentMapId)) return;
 
-      // A light that is off goes to the GM alone.
-      emitNewestState(socket, 'lights:replaced', { mapId, lights: lightsSentTo(socket.role, map.lights) }, mapId);
+      const role = socket.role;
+      const gm = role === 'GM';
+      const clocks = await loadLightClocks([map]);
+      let spiritVisible = false;
+      if (!gm && socket.userId && managedLights(map.lights).length) {
+        spiritVisible = await getSpiritVisibility(map.campaignId, socket.userId);
+        const campaign = await prisma.campaign.findUnique({
+          where: { id: map.campaignId }, select: { currentMapId: true },
+        });
+        if (!canReadMap(role, mapId, campaign?.currentMapId)) return;
+      }
+      // A demoted GM must not receive the private projection prepared while
+      // the clock and the map were loading.
+      if (socket.campaignId !== map.campaignId || socket.role !== role) return;
+      emitNewestState(socket, 'lights:replaced', { mapId, lights: lightsForMap(map, clocks, gm, spiritVisible, Date.now()) }, mapId);
     } catch (error) {
       logger.error('lights:request failed', { err: error });
     }

@@ -1,5 +1,14 @@
 # Changelog
 
+## RetroRealm Tabletop 0.1.0-rc.2 · public prerelease
+
+The approved RetroRealm R-bearing D20 now identifies the application and installable icons. The companion flame emblem appears in the Shadowdark guide and roadmap. Operators can keep their existing artwork or adopt individual defaults in appearance settings.
+
+## RetroRealm Tabletop 0.1.0-rc.1 · private acceptance
+
+The integrated candidate includes a campaign-paired tabletop screen, optional authoritative movement and door reach, character handoffs, level 0–10 builders and reviewed advancement, offline Shadowdarklings import, and an original replaceable gate-die identity. Existing operator names and custom artwork remain in their settings. See the [integrated release guide](docs/INTEGRATED_RELEASE.md).
+
+
 All notable changes to CozyVTT will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
@@ -9,6 +18,23 @@ The notes for 1.5.4 and earlier were shortened in 1.6.0. The full notes of each 
 Game systems and the game master's role are called by their current names throughout.
 
 ---
+
+## Local Shadowdark support
+
+### RetroRealm Tabletop M3.2 candidate · proposed changes since downstream M3.0
+
+- Link an existing campaign character to a player token. Its authorized controller can roll a supported ability check. Ownership and sheet-editing permissions remain distinct.
+- View and edit Shadowdark sheets on a desktop or phone, including portraits, ancestry and class abilities, talents, casting and class resources. Keep handwritten values or explicitly adopt reviewed definitions and gear.
+- Install private offline sources with administrator preview. GMs enable sources per campaign and can import compatible creature stat blocks. Personal characters and templates use a separate source policy.
+- Build level-zero and level-one characters and templates with physical or digital dice. Review starting choices, features, wealth and equipment before saving.
+- Players can carry, drop and transfer inventory-backed lights, see deadlines and use oil. Manual GM lights remain available for paper characters.
+- Updated Engine.IO and cross-spawn dependencies. The Prisma/Effect advisory remains under operator review. The candidate can offer the exact Corresponding Source in **About CozyVTT**.
+- Upgrading from M3.0 adds a content-library table, two equipment-light tables and a campaign clock-policy flag. A campaign archive omits deployed equipment-light state. Preserve the full database and uploads before upgrading.
+
+### Earlier local changes
+
+- Added a selectable system, original blank character sheet, JSON import and export, and custom creature stat blocks.
+- Upgrading adds the `SHADOWDARK` database enum value. See the [upgrade and rollback instructions](docs/SHADOWDARK.md#upgrade-and-rollback).
 
 ## [1.7.0] - 2026-11-12
 

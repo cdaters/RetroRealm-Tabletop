@@ -1,9 +1,12 @@
+import type { GearLightCommand, GearLightView } from '@/types/gearLights';
+import type { PackSummary, LibraryListing, CampaignSources } from '@/types/shadowdark-library';
+import type { ShadowdarkContentCategory, ShadowdarkContentResults, ShadowdarkContentSnapshot } from '@/types/game-systems/shadowdark';
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { handleUnauthorized } from '@/services/unsavedWork';
 import { loadPage } from '@/services/pageLoad';
 import { rememberSignInNotice } from '@/services/signInNotice';
 import { signInPath } from '@/utils/returnTo';
-import type { WallSegment, WallsAdded } from '@/types/walls';
+import type { LightManagementCommand, LightSource, WallSegment, WallsAdded } from '@/types/walls';
 import type {
   User,
   AdminListedUser,
@@ -536,6 +539,28 @@ class ApiClient {
     return response.data;
   }
 
+  async listCharacterHandoffs(campaignId:string):Promise<{id:string;name:string}[]> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/character-handoffs`)).data.offers;
+  }
+  async offerCharacter(campaignId:string,characterId:string,toUserId:string) {
+    await this.client.post(`/api/campaigns/${campaignId}/character-handoffs`,{characterId,toUserId});
+  }
+  async answerCharacterHandoff(campaignId:string,id:string,accept:boolean) {
+    await this.client.post(`/api/campaigns/${campaignId}/character-handoffs/${id}/answer`,{accept});
+  }
+  async pairTabletop(campaignId: string): Promise<string> {
+    const { data } = await this.client.post<{key:string}>(`/api/campaigns/${campaignId}/tabletop/pair`);
+    return data.key;
+  }
+
+  async revokeTabletop(campaignId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/tabletop/pair`);
+  }
+
+  async setTabletopCamera(campaignId: string, camera: import('@/types/tabletop').TabletopCamera): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/tabletop/camera`, camera);
+  }
+
   async getCampaign(id: string): Promise<{ campaign: Campaign }> {
     const response = await this.client.get<{ campaign: Campaign }>(`/api/campaigns/${id}`);
     return response.data;
@@ -906,6 +931,50 @@ class ApiClient {
     return response.data;
   }
 
+  async shadowdarkLibrary(): Promise<LibraryListing> {
+    return (await this.client.get('/api/admin/shadowdark-library')).data;
+  }
+
+  async importShadowdarkPack(revision: string, pack: unknown, confirm: boolean): Promise<{ pack: PackSummary; previousVersion: number | null }> {
+    return (await this.client.post('/api/admin/shadowdark-library/import', { revision, pack, confirm })).data;
+  }
+
+  async changeShadowdarkPolicy(revision: string, id: string, shareable: boolean, personal: boolean) {
+    await this.client.put('/api/admin/shadowdark-library/policy', { revision, id, shareable, personal });
+  }
+
+  async shadowdarkCampaignSources(id: string): Promise<CampaignSources> {
+    return (await this.client.get(`/api/campaigns/${id}/shadowdark-sources`)).data;
+  }
+
+  async changeShadowdarkSources(id: string, revision: string, sources: string[]) {
+    await this.client.put(`/api/campaigns/${id}/shadowdark-sources`, { revision, sources });
+  }
+
+  async shadowdarkBuilderIndex(campaignId?: string) {
+    type Page = { entries: import('@/types/shadowdark-builder').BuilderEntry[]; next: number | null; libraryRevision: string };
+    const entries: Page['entries'] = [];
+    let offset: number | null = 0;
+    let revision: string | undefined;
+    do {
+      const page: Page = (await this.client.get('/api/characters/shadowdark-builder', { params: { campaignId, offset } })).data;
+      if (revision && revision !== page.libraryRevision) throw new Error('Source settings changed. Reopen the builder.');
+      revision = page.libraryRevision;
+      entries.push(...page.entries);
+      offset = page.next;
+    } while (offset !== null);
+    return entries;
+  }
+
+  async shadowdarkBuilderChoice(campaignId: string | undefined, id: string, revision: number): Promise<ShadowdarkContentSnapshot> {
+    return (await this.client.get('/api/characters/shadowdark-builder', { params: { campaignId, id, revision } })).data.snapshot;
+  }
+
+  async getShadowdarkCharacterContent(id: string, category: ShadowdarkContentCategory, q: string): Promise<ShadowdarkContentResults> {
+    const response = await this.client.get<ShadowdarkContentResults>(`/api/characters/${id}/shadowdark-content`, { params: { category, q } });
+    return response.data;
+  }
+
   async updateCharacter(id: string, data: UpdateCharacterRequest): Promise<{ message: string; character: Character }> {
     const response = await this.client.put(`/api/characters/${id}`, data);
     return response.data;
@@ -1065,6 +1134,30 @@ class ApiClient {
     return response.data;
   }
 
+  async getGearLights(campaignId: string, mapId: string, tokenId: string): Promise<GearLightView> {
+    const response = await this.client.get<GearLightView>(`/api/campaigns/${campaignId}/maps/${mapId}/gear-lights/${tokenId}`);
+    return response.data;
+  }
+
+  async useGearLight(campaignId: string, mapId: string, command: GearLightCommand): Promise<{ lightId: string }> {
+    const response = await this.client.post<{ lightId: string }>(`/api/campaigns/${campaignId}/maps/${mapId}/gear-lights`, command);
+    return response.data;
+  }
+
+  async setGearLightPolicy(campaignId: string, mapId: string, independent: boolean): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/maps/${mapId}/gear-light-policy`, { independent });
+  }
+
+  async manageLight(campaignId: string, mapId: string, command: LightManagementCommand): Promise<{ lightId: string; lights: LightSource[] }> {
+    const response = await this.client.post<{ lightId: string; lights: LightSource[] }>(`/api/campaigns/${campaignId}/maps/${mapId}/lights/manage`, command);
+    return response.data;
+  }
+
+  async getMapLights(campaignId: string, mapId: string): Promise<{ lights: LightSource[] }> {
+    const response = await this.client.get<{ lights: LightSource[] }>(`/api/campaigns/${campaignId}/maps/${mapId}/lights`);
+    return response.data;
+  }
+
   async updateMap(campaignId: string, mapId: string, data: UpdateMapRequest): Promise<{ map: CampaignMap }> {
     const response = await this.client.put(`/api/campaigns/${campaignId}/maps/${mapId}`, data);
     return response.data;
@@ -1216,6 +1309,11 @@ class ApiClient {
     return response.data;
   }
 
+  async getShadowdarkTemplateContent(id: string, category: ShadowdarkContentCategory, q: string): Promise<ShadowdarkContentResults> {
+    const response = await this.client.get<ShadowdarkContentResults>(`/api/character-templates/${id}/shadowdark-content`, { params: { category, q } });
+    return response.data;
+  }
+
   async createCharacterTemplate(data: {
     name: string;
     description?: string | null;
@@ -1247,9 +1345,13 @@ class ApiClient {
     return response.data;
   }
 
+  async importShadowdarkCreatures(campaignId: string, id: string, revision: string): Promise<{ added: number; existing: number }> {
+    return (await this.client.post(`/api/campaigns/${campaignId}/creatures/shadowdark-import`, { id, revision })).data;
+  }
+
   async listCreatures(
     campaignId: string,
-    params?: { search?: string; source?: string; cr?: string; gameSystem?: string; limit?: number; offset?: number }
+    params?: { search?: string; source?: string; cr?: string; level?: string; gameSystem?: string; limit?: number; offset?: number }
   ): Promise<{ creatures: CreatureTemplate[]; total: number; limit: number; offset: number }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/creatures`, { params });
     return { ...response.data, creatures: response.data.creatures.map(withKnownCreatureChoices) };

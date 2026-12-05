@@ -18,7 +18,7 @@ import type { NpcStatBlock } from '@/types';
 import { isGameSystem } from '@/constants/game-systems';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
 
-export type CreatureModel = 'derived' | 'fantasyD20' | 'printed';
+export type CreatureModel = 'derived' | 'fantasyD20' | 'printed' | 'shadowdark';
 
 /** The model for a campaign's game system; 5E's for an unknown or unset one, as `buildNpcRolls` treats it. */
 export function creatureModel(gameSystem: string | null | undefined): CreatureModel {
@@ -27,6 +27,8 @@ export function creatureModel(gameSystem: string | null | undefined): CreatureMo
       return 'fantasyD20';
     case 'HORROR_D100':
       return 'printed';
+    case 'SHADOWDARK':
+      return 'shadowdark';
     default:
       return 'derived';
   }

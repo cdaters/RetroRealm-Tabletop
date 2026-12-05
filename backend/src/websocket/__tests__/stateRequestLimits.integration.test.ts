@@ -125,7 +125,7 @@ describe.each([
   ['drawings:request', 'drawings:state'],
 ])('%s', (request, reply) => {
   it('answers at most five a second per user, and drops the rest silently', async () => {
-    const player = await server.connectAndAuth(playerCookie, campaignId);
+    const player = await server.connectAndAuth(playerCookie, campaignId, 'presence.state');
     const denial = expectNoEvent(player, 'error', 700);
     // A whole state answered while the one before is still being written
     // replaces it (outgoingQueue.ts), so the page may receive fewer: the

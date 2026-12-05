@@ -9,6 +9,8 @@
  */
 
 import request from 'supertest';
+import { resolve } from 'node:path';
+import { runContentCommand } from '../../scripts/shadowdark-content';
 import { GameSystem, AssetType, AssetScope } from '@prisma/client';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
@@ -211,7 +213,9 @@ describe('Character template routes', () => {
   describe('what a template never carries', () => {
     // Every system's sheet with a player's name, and Horror d100's with
     // the GM's Notes, as Save as Template sends a character's.
-    const sheets = [AppGameSystem.FIFTH_EDITION, AppGameSystem.FANTASY_D20, AppGameSystem.HORROR_D100].map(
+    const sheets = [
+      AppGameSystem.FIFTH_EDITION, AppGameSystem.FANTASY_D20, AppGameSystem.HORROR_D100, AppGameSystem.SHADOWDARK,
+    ].map(
       (gameSystem) => ({
         gameSystem,
         data: {
@@ -603,24 +607,72 @@ describe('Character template routes', () => {
     });
   });
 
+  it('persists offline Shadowdark snapshots through sheet, template and copy operations', async () => {
+    const fixtures = resolve(__dirname, '../../../../Examples/ShadowdarkRegistry');
+    const selected = runContentCommand(['select', resolve(fixtures, 'manifest.json'), 'personal',
+      resolve(fixtures, 'sheet.json'), 'glass-marsh:ancestry:reedkin', 'salt-studio:equipment:wide-prism']);
+    if (!('character' in selected)) throw new Error('Expected native character JSON');
+    const draft = selected.character;
+    const created = await authorAgent.post('/api/characters').send(draft).expect(201);
+    const id = created.body.character.id;
+    await otherAgent.get(`/api/characters/${id}`).expect(404);
+    const reopened = await authorAgent.get(`/api/characters/${id}`).expect(200);
+    expect(reopened.body.character.data).toMatchObject(draft.data);
+
+    const published = await createTemplate(authorAgent, { ...draft, name: 'Registry test template' });
+    expect(published.status).toBe(201);
+    const templateUrl = `/api/character-templates/${published.body.id}`;
+    const shared = await otherAgent.get(templateUrl).expect(200);
+    expect(shared.body.data).toEqual(draft.data);
+    const edited = { ...shared.body.data, background: 'Workshop guard' };
+    await otherAgent.put(templateUrl).send({ data: edited }).expect(403);
+    await authorAgent.put(templateUrl).send({ data: edited }).expect(200);
+    const reopenedTemplate = await otherAgent.get(templateUrl).expect(200);
+    expect(reopenedTemplate.body.data).toMatchObject({
+      contentSelections: draft.data.contentSelections,
+      inventory: draft.data.inventory,
+      background: 'Workshop guard',
+    });
+    const copied = await otherAgent.post('/api/characters')
+      .send({ ...draft, name: 'Copied Workshop Character', data: reopenedTemplate.body.data }).expect(201);
+    expect(copied.body.character.userId).toBe(otherId);
+    expect(copied.body.character.data.contentSelections).toEqual(draft.data.contentSelections);
+    const badData = { ...draft.data, contentSelections: [{ schemaVersion: 2 }] };
+    await authorAgent.put(templateUrl).send({ data: badData }).expect(400);
+    await authorAgent.put(`/api/characters/${id}`).send({ data: badData }).expect(400);
+    expect((await authorAgent.get(`/api/characters/${id}`).expect(200)).body.character.data).toEqual(reopened.body.character.data);
+    const manualData = { characterName: 'Manual workshop template', inventory: [{ name: 'Torch', quantity: 3, slots: 3 }] };
+    const legacy = await createTemplate(authorAgent, { name: manualData.characterName, gameSystem: GameSystem.SHADOWDARK, data: manualData });
+    expect(legacy.status).toBe(201);
+    expect(legacy.body.data).toEqual(manualData);
+  });
+
   describe('copying a template into a character', () => {
-    it('produces a character owned by the copier, not the author', async () => {
+    it.each([
+      AppGameSystem.FIFTH_EDITION, AppGameSystem.FANTASY_D20, AppGameSystem.HORROR_D100, AppGameSystem.SHADOWDARK,
+    ])('creates a %s character owned by the copier', async (gameSystem) => {
       const created = await createTemplate(authorAgent, {
+        gameSystem,
+        data: getBlankCharacterTemplate(gameSystem),
         tokenImageUrl: `/api/assets/tokens/${globalAssetId}`,
       });
+      expect(created.status).toBe(201);
+      const shared = await otherAgent.get(`/api/character-templates/${created.body.id}`);
+      expect(shared.status).toBe(200);
 
       // The client copies by POSTing the template's data to the existing
       // character endpoint — there is no separate "use template" route.
       const res = await otherAgent.post('/api/characters').send({
         name: 'Copied Hero',
-        gameSystem: created.body.gameSystem,
-        data: created.body.data,
-        tokenImageUrl: created.body.tokenImageUrl,
+        gameSystem: shared.body.gameSystem,
+        data: shared.body.data,
+        tokenImageUrl: shared.body.tokenImageUrl,
       });
 
       expect(res.status).toBe(201);
       expect(res.body.character.userId).toBe(otherId);
       expect(res.body.character.userId).not.toBe(authorId);
+      expect(res.body.character.gameSystem).toBe(gameSystem);
       expect(res.body.character.tokenImageUrl).toBe(`/api/assets/tokens/${globalAssetId}`);
 
       await prisma.character.delete({ where: { id: res.body.character.id } });

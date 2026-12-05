@@ -18,7 +18,9 @@ import { GameSystem } from '@prisma/client';
 export { GameSystem };
 
 /** The game systems a character, campaign, template or creature may be given. */
-export const SUPPORTED_GAME_SYSTEMS = [GameSystem.FIFTH_EDITION, GameSystem.FANTASY_D20, GameSystem.HORROR_D100] as const;
+export const SUPPORTED_GAME_SYSTEMS = [
+  GameSystem.FIFTH_EDITION, GameSystem.FANTASY_D20, GameSystem.HORROR_D100, GameSystem.SHADOWDARK,
+] as const;
 
 export type SupportedGameSystem = (typeof SUPPORTED_GAME_SYSTEMS)[number];
 

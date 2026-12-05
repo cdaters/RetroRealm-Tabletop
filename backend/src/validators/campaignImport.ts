@@ -160,6 +160,7 @@ export const ImportTokenSchema = z.object({
   notes: z.string().max(5000).nullable().optional(),
   initiative: z.number().nullable().optional().catch(null),
   sightRadius: TokenSightRadiusSchema.nullable().optional().catch(null),
+  visionEnabled: z.boolean().optional().catch(false),
   displayMode: TokenDisplayModeSchema.default('pog').catch('pog'),
   statBlock: StatBlockSchema.nullable().optional(),
   // A UUID, as the token routes require; anything else links to nothing.
@@ -223,6 +224,7 @@ export const ImportMapSchema = z.object({
   globalIllumination: z.boolean().optional().catch(undefined),
   explorationEnabled: z.boolean().optional().catch(undefined),
   lights: z.unknown().optional(),
+  managedLights: z.unknown().optional(),
 }).strip();
 
 // ── Creature template ───────────────────────────────────────────────────────

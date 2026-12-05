@@ -15,7 +15,10 @@ import { apiErrorMessage, apiErrorStatus, apiErrorText } from '@/utils/errors';
 import { readSignInNotice, forgetSignInNotice } from '@/services/signInNotice';
 import { AFTER_SIGN_IN, keepingReturnPath, returnPathFrom } from '@/utils/returnTo';
 
+import { useTheme } from '@/contexts/ThemeContext';
+
 export default function LoginPage() {
+  const { appearance, logoUrl } = useTheme();
   const { login, authenticated, mfaPending } = useAuth();
   // The page that sent the visitor here, to go back to once signed in.
   const { search } = useLocation();
@@ -124,11 +127,12 @@ export default function LoginPage() {
       <main id="main-content" className="glass-panel max-w-md w-full p-8 space-y-6">
         {/* Header */}
         <div className="text-center">
+          <img src={logoUrl} alt="" className="mx-auto mb-3 h-14 w-14 object-contain" />
           <h1 className="text-3xl font-bold text-brand-ink font-heading">
             Welcome Back
           </h1>
           <p className="mt-2 text-sm text-warm-gray">
-            Sign in to your CozyVTT account
+            Sign in to {appearance?.instanceName?.trim() || 'RetroRealm Tabletop'}
           </p>
         </div>
 

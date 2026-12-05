@@ -226,7 +226,7 @@ export function computeVisibility(
     ? new WallGrid(walls, 256, mapWidth, mapHeight).query(ox, oy, maxDist)
     : walls;
   for (const w of candidateWalls) {
-    if (w.type === 'wall' || w.type === 'door-closed' || w.type === 'door-locked') {
+    if (w.type === 'wall' || w.type === 'door-closed' || w.type === 'door-locked' || w.type === 'door-secret') {
       blockingSegs.push({ ax: w.x1, ay: w.y1, bx: w.x2, by: w.y2 });
     }
   }

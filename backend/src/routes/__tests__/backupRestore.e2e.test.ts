@@ -25,7 +25,7 @@ jest.mock('../../legacy/storedHorrorD100Sheets', () => ({
   convertStoredHorrorD100Sheets: jest.fn(),
 }));
 
-import { execFile } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
 import { convertStoredHorrorD100Sheets } from '../../legacy/storedHorrorD100Sheets';
 import crypto from 'crypto';
 import fsSync from 'fs';
@@ -1296,8 +1296,15 @@ describe('POST /api/admin/backups', () => {
   it('leaves out a folder nested so deep that its name is longer than a restore takes', async () => {
     stubTools();
     await fs.rm(UPLOAD_DIR, { recursive: true, force: true });
-    const deep = Array.from({ length: 5 }, (_, i) => `${i}${'d'.repeat(249)}`);
-    await writeFiles(UPLOAD_DIR, { 'maps/global/cellar.png': 'a map', [`${deep.join('/')}/far.png`]: 'copied in by hand' });
+    // The archive limit is 1024 bytes. Darwin also limits each absolute
+    // filesystem call to 1024 bytes, including the temporary folder prefix.
+    // Work relative to the last accessible parent when creating the fixture.
+    const deep = [...Array.from({ length: 4 }, (_, i) => `${i}${'d'.repeat(199)}`), 'e'.repeat(240)];
+    const parent = path.join(UPLOAD_DIR, ...deep.slice(0, -1));
+    const leaf = deep[deep.length - 1];
+    await writeFiles(UPLOAD_DIR, { 'maps/global/cellar.png': 'a map' });
+    await fs.mkdir(parent, { recursive: true });
+    execFileSync(process.execPath, ['-e', "const fs=require('node:fs'); fs.mkdirSync(process.argv[1]); fs.writeFileSync(process.argv[1]+'/far.png', 'copied in by hand');", leaf], { cwd: parent });
     const warned = jest.spyOn(logger, 'warn');
     try {
       const res = await admin.post('/api/admin/backups');
@@ -1309,6 +1316,7 @@ describe('POST /api/admin/backups', () => {
       await fs.rm(path.join(BACKUP_DIR, res.body.filename), { force: true });
     } finally {
       warned.mockRestore();
+      execFileSync(process.execPath, ['-e', "require('node:fs').rmSync(process.argv[1], { recursive: true });", leaf], { cwd: parent });
       await fs.rm(UPLOAD_DIR, { recursive: true, force: true });
       await fs.mkdir(UPLOAD_DIR, { recursive: true });
     }

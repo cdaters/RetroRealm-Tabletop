@@ -18,7 +18,7 @@ const mapW = width * gridSize;
 const mapH = height * gridSize;
 const inside: InsideFn = (p, poly) => poly.points.length >= 3 && isPointVisible(p, poly);
 
-type ScenarioToken = (typeof fixture.scenarios)[number]['tokens'][number] & { controlledBy?: string; sightRadius?: number; size?: { width: number; height: number } };
+type ScenarioToken = (typeof fixture.scenarios)[number]['tokens'][number] & { controlledBy?: string; visionEnabled?: boolean; sightRadius?: number; size?: { width: number; height: number } };
 
 // Token grid coordinates count y from the bottom row; pixels count from the top.
 // The centre is the server's, from the file both packages share.
@@ -31,7 +31,7 @@ const centre = (t: ScenarioToken) => {
 describe('vision scenarios (client: tiers and what is seen)', () => {
   it.each(fixture.scenarios.map((s) => [s.name, s] as const))('%s', (_name, s) => {
     const walls = s.walls as WallSegment[];
-    const mine = (s.tokens as ScenarioToken[]).filter((t) => t.controlledBy === fixture.viewer);
+    const mine = (s.tokens as ScenarioToken[]).filter((t) => t.controlledBy === fixture.viewer && t.visionEnabled !== false);
     const viewers: Viewer[] = mine.map((t) => {
       const c = centre(t);
       return {

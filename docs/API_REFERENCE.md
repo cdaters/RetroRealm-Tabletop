@@ -807,7 +807,7 @@ the most one account can. Delete one you no longer need to make room."
 
 For a character with a game system, `name` is written into the sheet's `characterName`, and your display name into `playerName`, before the sheet is checked; a Flexible sheet (no game system) gets neither. A 5E sheet needs at least the fields above; a sheet that does not pass answers `400` with `validationErrors`, as on `PUT`.
 
-A `tokenImageUrl` naming an existing asset must name one uploaded as a token picture (type `TOKEN`), whatever folder the address gives, or the request answers `400` with `The token image must be a token picture from the asset library.` `PUT` checks a new one the same way, and accepts the address already stored, sent back unchanged.
+A `tokenImageUrl` naming an existing asset must name one uploaded as a token picture (type `TOKEN`), whatever folder the address gives, or the request answers `400` with `The token image must be a token picture from the asset library.` `PUT` checks a new one the same way, and accepts the address already stored, sent back unchanged. When a sheet picture changes, eligible linked tokens displaying the previous sheet picture follow the change. A token displaying a different picture keeps its own art.
 
 ---
 
@@ -882,9 +882,24 @@ Create a new map (GM only).
 
 `width` and `height` are in grid squares, each a whole number from 1 to 500; anything else answers `400`. `name` may be at most 200 characters once trimmed, or the request answers `400`. `gridSize` (pixels per square, 10 to 500) and `feetPerSquare` (1 to 100) are optional, and a value outside those ranges is replaced with the default (50 and 5). `PUT /api/campaigns/:id/maps/:mapId` applies the same limits but answers `400` instead of using a default; a name or size equal to the one already stored is accepted as it is.
 
-`imageUrl` and the optional `spiritLayerUrl` may not name an asset of another kind: one that is not a map picture (type `MAP`), whatever folder an address gives, answers `400` with `The map image must be a map picture from the asset library.` or `The spirit layer image must be a map picture from the asset library.` An address naming no existing asset is stored as sent. An asset the caller may not read answers `403` first. `PUT /api/campaigns/:id/maps/:mapId` checks a new picture or spirit layer the same way, and accepts the address already stored, sent back unchanged. A map picture's address may carry a version, `/api/assets/maps/:id?v=<digits>` (up to 16 digits), as a drawn map's picture does after **Save** in Mapmaker; it is stored as sent and names the same asset. Any other query answers `403`.
+`imageUrl` and the optional `spiritLayerUrl` may not name an asset of another kind: one that is not a map picture (type `MAP`), whatever folder an address gives, answers `400` with `The map image must be a map picture from the asset library.` or `The spirit layer image must be a map picture from the asset library.` An address naming no existing asset is stored as sent. An asset the caller may not read answers `403` first. `PUT /api/campaigns/:id/maps/:mapId` checks a new picture or spirit layer the same way, and accepts the address already stored, sent back unchanged. When a sheet picture changes, eligible linked tokens displaying the previous sheet picture follow the change. A token displaying a different picture keeps its own art. A map picture's address may carry a version, `/api/assets/maps/:id?v=<digits>` (up to 16 digits), as a drawn map's picture does after **Save** in Mapmaker; it is stored as sent and names the same asset. Any other query answers `403`.
 
 ---
+
+### Managed light sources
+
+**`GET /api/characters/shadowdark-builder`** reads available character creation choices without creating a sheet. A campaign UUID requires membership as a GM or player in a Shadowdark campaign. Omit it for personal characters and templates. Use the returned next offset for the next page, or request an approved definition by ID and revision. On confirmation use the normal character or template creation endpoint with the selected source revisions.
+
+**`GET /api/campaigns/:campaignId/maps/:id/gear-lights/:tokenId`** returns available approved supplies, held and reachable sources, eligible recipients, the sheet version and server clock readings for a linked Shadowdark token. Players need control on the active campaign map. The GM may adjudicate access.
+
+**`POST /api/campaigns/:campaignId/maps/:id/gear-lights`** accepts one equipment action, the token ID, sheet version and a client-generated command UUID. Lighting uses an item ID and clock mode. A lantern also needs an oil row. Existing sources use their source ID and revision, plus the clock revision when present. Transfer adds the recipient token ID. Retry a lost response with the same command UUID and payload. A stale revision requires a fresh read and decision. The response contains the source ID.
+
+**`PUT /api/campaigns/:campaignId/maps/:id/gear-light-policy`** accepts a boolean `independent`. The GM can enable independent fuel clocks for players throughout the Shadowdark campaign from its current map.
+
+**`POST /api/campaigns/:campaignId/maps/:id/lights/manage`** runs one GM light command. Use `GET` on the map's `lights` resource for current managed source and clock revisions. The successful command reply is `{ lightId, lights }` with the current GM list. When a source or a clock changed while you were editing, HTTP 409 asks you to read the latest state. Repeating a successful creation with the same source ID is safe.
+
+Players get only eligible rendering geometry. Timers, association and source-management data are available to the GM. See the [OpenAPI spec](../backend/docs/API_DOCUMENTATION.yaml) for the command fields.
+
 
 ## Character Template Endpoints
 

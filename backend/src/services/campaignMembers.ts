@@ -8,6 +8,7 @@
  * its own refusals in its own words; the rules are these.
  */
 
+import { dropDepartingEquipment } from './gearLights';
 import { inSerializableTransaction } from '../utils/serializable';
 import { clearCampaignFromLiveSockets, announceRosterChange, broadcastPresence, type MemberLeftReason } from '../websocket/utils';
 import { rememberDeparture } from '../websocket/memberDepartures';
@@ -65,6 +66,7 @@ export async function takeMemberOut(
     // with it: a character that still named the campaign stayed readable by
     // every member and editable by the GM, and each save the owner made was
     // still sent to the table they had left.
+    await dropDepartingEquipment(tx, campaignId, userId);
     await tx.character.updateMany({ where: { userId, campaignId }, data: { campaignId: null } });
     // Before the delete commits. Read only while the membership is absent,
     // so a transaction that is refused or run again leaves nothing wrong.

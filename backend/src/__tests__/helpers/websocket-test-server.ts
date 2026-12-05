@@ -45,7 +45,7 @@ export interface WsTestServer {
   /** End the sign-in the given cookie belongs to, in the server's session store. */
   logout(cookie: string): Promise<void>;
   /** Connect + emit 'authenticate' for a campaign. Resolves with the client on 'authenticated'. */
-  connectAndAuth(cookie: string, campaignId: string): Promise<ClientSocket>;
+  connectAndAuth(cookie: string, campaignId: string, ready?: 'authenticated' | 'presence.state'): Promise<ClientSocket>;
   close(): Promise<void>;
 }
 
@@ -147,11 +147,13 @@ export async function createWsTestServer(options: { sweep?: boolean } = {}): Pro
     await request(app).post('/test/logout').set('Cookie', cookie);
   }
 
-  async function connectAndAuth(cookie: string, campaignId: string): Promise<ClientSocket> {
+  async function connectAndAuth(cookie: string, campaignId: string, ready: 'authenticated' | 'presence.state' = 'authenticated'): Promise<ClientSocket> {
     const client = await connectClient(cookie);
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('connectAndAuth: no "authenticated" within 5s')), 5000);
-      client.once('authenticated', () => {
+      const timer = setTimeout(() => reject(new Error(`connectAndAuth: no ${ready} within 5s`)), 5000);
+      // Presence is sent after authentication. Tests counting later roster updates
+      // wait for this initial snapshot so it cannot be mistaken for their answer.
+      client.once(ready, () => {
         clearTimeout(timer);
         resolve();
       });

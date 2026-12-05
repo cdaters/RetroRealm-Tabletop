@@ -1,5 +1,7 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
+import { loadLightClocks, NO_LIGHT_CLOCKS } from '../../services/lightClocks';
+import type { LightClockSnapshot } from '../../types/walls';
 
 // ============================================
 // Initiative tracker handlers (GM-only controls; the order is sent to every
@@ -82,10 +84,10 @@ async function recipientsSentToken(
  * a combatant out of their sight, so its name and picture stay; its
  * character goes, so the order tells them no more than the map does.
  */
-function tokensForOrder(map: MapTokenSight | undefined, role: string, spiritVisible: boolean, userId: string): CombatantSource[] {
+function tokensForOrder(map: MapTokenSight | undefined, role: string, spiritVisible: boolean, userId: string, clocks: ReadonlyMap<string, LightClockSnapshot>): CombatantSource[] {
   if (!map) return [];
   const forRole = filterTokensByRole(readTokens(map.tokens), role, spiritVisible, userId);
-  const sent = new Set(tokensSentTo(map, role, spiritVisible, userId).map((t) => t.id));
+  const sent = new Set(tokensSentTo(map, role, spiritVisible, userId, clocks).map((t) => t.id));
   return forRole.map((t) => (sent.has(t.id) ? t : { ...t, characterId: null }));
 }
 
@@ -127,7 +129,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const [maps, campaign] = await Promise.all([
     prisma.map.findMany({
       where: { id: { in: mapIds }, campaignId },
-      select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, width: true, height: true, gridSize: true },
+      select: { id: true, campaignId: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, width: true, height: true, gridSize: true },
     }),
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
   ]);
@@ -136,6 +138,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   // order names for them only what stands on it. A combatant on a prepared
   // map, added there or moved there mid-fight, stays the GM's.
   const shown = maps.find((m) => m.id === campaign?.currentMapId);
+  const clocks = shown ? await loadLightClocks([shown]) : NO_LIGHT_CLOCKS;
   const playerIds = recipients.filter((r) => r.role !== 'GM' && r.userId).map((r) => r.userId as string);
   const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
   if (overtaken()) return;
@@ -148,7 +151,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
       continue;
     }
     if (!r.userId) continue;
-    const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId);
+    const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId, clocks);
     r.emit('initiative.state', projectCombatState(state, byId(forRole), false));
   }
 }

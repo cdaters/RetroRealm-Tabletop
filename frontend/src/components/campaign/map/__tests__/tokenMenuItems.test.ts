@@ -21,9 +21,9 @@ function token(extra: Partial<Token> = {}): Token {
 /** A spy that stands in for any of the actions. */
 const spy = () => vi.fn<(...args: unknown[]) => void>();
 
-function actions(): Record<keyof TokenMenuActions, Mock<(...args: unknown[]) => void>> {
+function actions(): Record<Exclude<keyof TokenMenuActions, 'manageLights'>, Mock<(...args: unknown[]) => void>> {
   return {
-    viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), rollCreature: spy(), edit: spy(),
+    gearLights: spy(), viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(),
     setLayer: spy(), moveToMap: spy(), remove: spy(),
   };
@@ -66,6 +66,14 @@ describe('what a viewer who is not the GM is offered', () => {
     expect(labels(tokenMenuItems(pc, context({ role, mayViewSheet: true, mayRoll: false, mayRotate: false }))))
       .toEqual(['View Character Sheet']);
     expect(tokenMenuItems(token(), context({ role, mayRotate: false }))).toEqual([]);
+  });
+
+  it('opens equipment for an authorized player on the linked token', () => {
+    const pc = token({ characterId: 'char-1' });
+    const callbacks = actions();
+    const items = tokenMenuItems(pc, context({ role: CampaignRole.PLAYER, mayUseGearLights: true, actions: callbacks }));
+    const item = commandOf(items, 'gear-lights');
+    expect(item.label).toBe('Equipment lights');
   });
 
   it('offers no sheet or roll for a token with no character, whatever the context says', () => {

@@ -49,6 +49,7 @@ const SYSTEM_NAMES: Record<SupportedGameSystem, string> = {
   [GameSystem.FIFTH_EDITION]: '5E',
   [GameSystem.FANTASY_D20]: 'Fantasy d20',
   [GameSystem.HORROR_D100]: 'Horror d100',
+  [GameSystem.SHADOWDARK]: 'Shadowdark RPG',
 };
 
 const EXAMPLES: Example[] = [
@@ -90,6 +91,10 @@ function namesWithin(value: unknown, key: string): string[] {
 
 /** The values each system stores at the places a sheet names a rules element. */
 const RULES_ELEMENTS: Record<SupportedGameSystem, (sheet: Sheet) => string[]> = {
+  [GameSystem.SHADOWDARK]: (d) => [
+    ...text(d.characterClass), ...text(d.ancestry), ...text(d.background), ...text(d.deity),
+    ...names(d.inventory), ...names(d.talents), ...names(d.abilities), ...names(d.spells),
+  ],
   [GameSystem.FIFTH_EDITION]: (d) => [
     ...text(d.class),
     ...text(d.race),

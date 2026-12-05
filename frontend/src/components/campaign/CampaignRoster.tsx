@@ -19,7 +19,7 @@ import { api } from '@/services/api';
 import { GAME_SYSTEM_SHORT_LABELS, GAME_SYSTEM_TINTS, UNSUPPORTED_SYSTEM_LABEL, isGameSystem } from '@/constants/game-systems';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { canRollAsCharacter, canEditCharacter, canRemoveCharacterFromCampaign } from '@/services/permissions';
-import { Users, Crown, Gamepad2, Eye, Edit, X, Minus, Plus, Dices, MapPin, GripVertical, ShieldPlus } from 'lucide-react';
+import { Users, Crown, Gamepad2, Eye, Edit, X, Minus, Plus, Dices, MapPin, GripVertical, ShieldPlus, ArrowRightLeft } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import CharacterSheetViewerModal from '../character/CharacterSheetViewerModal';
@@ -45,6 +45,17 @@ export default function CampaignRoster() {
   const tableRoll = useTableRoll(socket);
   const { user } = useAuth();
   const { toast, showToast, hideToast } = useToast();
+  const [handoff,setHandoff] = useState<string | null>(null);
+  const [recipient,setRecipient] = useState('');
+  const [offers,setOffers] = useState<{id:string;name:string}[]>([]);
+  const [handoffBusy,setHandoffBusy] = useState(false);
+  const answerHandoff=async (id:string,accept:boolean) => {
+    if(!campaign || handoffBusy)return;
+    setHandoffBusy(true);
+    try {await api.answerCharacterHandoff(campaign.id,id,accept);setOffers(old=>old.filter(o=>o.id!==id));await fetchRoster();}
+    catch(err){showToast(apiErrorMessage(err)||'Could not answer the handoff.','error');}
+    finally{setHandoffBusy(false);}
+  };
   const [roster, setRoster] = useState<RosterMember[]>([]);
   // Who is connected right now, shown as a dot beside each member. This is
   // what replaced the "X has joined / has left" chat messages. Kept in the
@@ -80,6 +91,12 @@ export default function CampaignRoster() {
 
     try {
       const response = await api.getCampaignCharacters(campaign.id);
+      if(userRole==='PLAYER') {
+        try {
+          const offered=await api.listCharacterHandoffs(campaign.id);
+          if(seq===rosterSeq.current)setOffers(offered);
+        } catch { if(seq===rosterSeq.current)setOffers([]); }
+      }
       if (seq !== rosterSeq.current) return;
       setRoster(response.roster);
       setLoadFailed(false);
@@ -280,11 +297,8 @@ export default function CampaignRoster() {
     if (membership.role === 'GM' && viewedMap) {
       items.push({ kind: 'command', id: 'add-to-map', icon: MapPin, label: 'Add to Map', run: handleAddTokenToMap });
     }
-    // "Reassign to Player" used to sit here. It never did anything —
-    // it popped "not yet available" — and there is no endpoint behind
-    // it either: /characters/:id/assign moves a character between
-    // *campaigns*, not between owners. Better absent than advertised.
-    // It comes back when the endpoint does.
+    if (membership.role==='GM') items.push({kind:'command', id:'handoff',icon:ArrowRightLeft,label:'Give character to a player…',
+      run:()=>{setHandoff(menu.characterId);setRecipient('');handleCloseContextMenu();}});
     if (canRemoveCharacterFromCampaign(viewer, owner, membership)) {
       items.push({ kind: 'command', id: 'remove', icon: X, label: 'Remove from Campaign', tone: 'danger', run: handleRemoveFromCampaign });
     }
@@ -341,6 +355,21 @@ export default function CampaignRoster() {
         <h3 className="text-lg font-semibold text-brand-ink">Campaign Roster</h3>
       </div>
 
+      {handoff && campaign && userRole==='GM' && <div className="space-y-2 rounded border p-3">
+        <label>Give {roster.flatMap(m=>m.characters).find(c=>c.id===handoff)?.name} to
+          <select className="input-cozy block" value={recipient} onChange={e=>setRecipient(e.target.value)}>
+            <option value="">Choose a player</option>{roster.filter(m=>m.role==='PLAYER' && !m.characters.some(c=>c.id===handoff)).map(m=><option key={m.userId} value={m.userId}>{m.userName}</option>)}
+          </select></label><p>The player must accept within 24 hours. The sheet, linked tokens and carried lights stay together.</p>
+        <button type="button" className="btn-cozy" disabled={!recipient||handoffBusy} onClick={async()=>{
+          setHandoffBusy(true);try{await api.offerCharacter(campaign.id,handoff,recipient);setHandoff(null);showToast('Character offered to the player.','success');}
+          catch(err){showToast(apiErrorMessage(err)||'Could not offer this character.','error');}finally{setHandoffBusy(false);}
+        }}>Offer character</button> <button type="button" onClick={()=>setHandoff(null)}>Cancel</button>
+      </div>}
+      {userRole==='PLAYER' && offers.map(o=><div key={o.id} className="space-x-2 rounded border p-2">
+        <span>Take ownership of {o.name}?</span>
+        <button type="button" disabled={handoffBusy} onClick={()=>void answerHandoff(o.id,true)}>Accept character</button>
+        <button type="button" disabled={handoffBusy} onClick={()=>void answerHandoff(o.id,false)}>Decline</button>
+      </div>)}
       {loading ? (
         <div className="text-center py-4">
           <p className="text-sm text-warm-gray">Loading roster...</p>

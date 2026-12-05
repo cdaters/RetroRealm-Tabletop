@@ -5,6 +5,7 @@ import { prisma } from '../config/database';
 import { ownerStillIn, mayReadCharacter } from '../utils/characterCampaign';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
+import { createTurnQueue } from '../utils/turnQueue';
 import { normalizeAssetUrl } from '../utils/asset-urls';
 import { canReferenceAsset, isTokenPicture } from '../services/permissions';
 import {
@@ -36,6 +37,12 @@ import { getCharacterTemplate } from '../utils/character-templates';
 import { FLEXIBLE_TEMPLATES } from '../utils/character-templates/flexible-templates';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import { isHorrorD100, sheetAsRead, sheetAsSent, sheetKeepingConversionRecord } from '../legacy/sheetConversion';
+
+import { isDeepStrictEqual } from 'node:util';
+import { LightCommandRefused } from '../services/managedLights';
+import { hasInventoryIds } from '../game-systems/shadowdark/inventoryChoices';
+import { readLibrary } from '../game-systems/shadowdark/contentLibrary';
+import { applyBrowserContent, sendBrowserContent } from '../game-systems/shadowdark/browserContent';
 
 const router = Router();
 
@@ -153,7 +160,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // a player may move a token. Writing only the column left a character that
     // was in the campaign but invisible in it, and whose own owner could not
     // move its token. POST /:id/assign has always written both; this mirrors it.
-    let membershipToJoin: { userId: string } | null = null;
+    let membershipToJoin: { userId: string; role: string } | null = null;
 
     if (campaignId) {
       const campaign = await prisma.campaign.findUnique({
@@ -170,7 +177,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
 
       membershipToJoin = await prisma.campaignMembership.findUnique({
         where: { userId_campaignId: { userId, campaignId } },
-        select: { userId: true },
+        select: { userId: true, role: true },
       });
 
       // A campaign the caller is not in answers as one that is not there.
@@ -237,6 +244,12 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       // wrote, or the one the request carries, as a character file exported
       // from 1.7.0 does (legacy/sheetConversion.ts).
       sheetData = validationResult.data;
+      if (finalGameSystem === 'SHADOWDARK') {
+        const profile = membershipToJoin?.role === 'SPECTATOR' ? '' : campaignId || 'personal';
+        const content = await applyBrowserContent(profile, data, sheetData);
+        if (content.error) return res.status(400).json({ error: 'Validation Error', message: content.error });
+        sheetData = content.data;
+      }
     } else if (data !== undefined) {
       // A Flexible sheet, checked as sent: the identity step above would turn
       // a string or a list into an object before it could be refused.
@@ -402,6 +415,26 @@ router.get(
  * Requires: Authentication
  * Authorization: Character owner OR campaign GM (if character is in a campaign)
  */
+router.get('/shadowdark-builder', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  const { campaignId, id, revision, offset } = req.query;
+  if ((campaignId !== undefined && (typeof campaignId !== 'string' || !/^[0-9a-f-]{36}$/i.test(campaignId))) ||
+      (offset !== undefined && (typeof offset !== 'string' || !/^\d{1,5}$/.test(offset))) ||
+      (id !== undefined && (typeof id !== 'string' || id.length > 96 || typeof revision !== 'string' || !/^\d{1,6}$/.test(revision)))) {
+    return res.status(400).json({message:'Invalid builder request.'});
+  }
+  if (typeof campaignId === 'string') {
+    const member = await prisma.campaignMembership.findFirst({where:{campaignId,userId:req.session.userId!,campaign:{gameSystem:'SHADOWDARK'}},select:{role:true}});
+    if (!member || member.role === 'SPECTATOR') return res.status(404).json({message:'Character creation is unavailable here.'});
+  }
+  const profile = typeof campaignId === 'string' ? campaignId : 'personal';
+  const { registry, revision: libraryRevision } = await readLibrary();
+  if (typeof id === 'string') {
+    const snapshot = registry.browserChoice(profile,id,Number(revision));
+    return snapshot ? res.json({snapshot,libraryRevision}) : res.status(409).json({message:'This source choice changed. Reopen the builder.'});
+  }
+  return res.json({...registry.builderPage(profile,Number(offset ?? 0)),libraryRevision});
+});
+
 router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.session.userId!;
@@ -483,6 +516,22 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
  * Requires: Authentication
  * Authorization: Character owner only
  */
+router.get('/:id/shadowdark-content', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.session.userId!;
+  const character = await prisma.character.findUnique({ where: { id: req.params.id } });
+  if (character?.gameSystem !== 'SHADOWDARK' || !(await mayReadCharacter(character, userId))) {
+    return res.status(404).json({ message: 'Character not found' });
+  }
+  const membership = character.campaignId && await prisma.campaignMembership.findUnique({
+    where: { userId_campaignId: { userId, campaignId: character.campaignId } },
+    select: { role: true },
+  });
+  if ((membership && membership.role === 'SPECTATOR') || (character.userId !== userId && (!membership || membership.role !== 'GM'))) {
+    return res.status(403).json({ message: 'Only a character editor can browse content choices.' });
+  }
+  return sendBrowserContent(req, res, (membership && character.campaignId) || 'personal', character.data);
+});
+
 router.get('/:id/validate', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.session.userId!;
@@ -561,7 +610,11 @@ router.get('/:id/validate', authenticated, async (req: AuthenticatedRequest, res
  * Requires: Authentication
  * Authorization: Character owner OR campaign GM (if character is in a campaign)
  */
+// Keep successive portrait changes in order through the repaint. Otherwise a
+// token still on portrait A when C is saved can be mistaken for an override.
+const portraitTurns = createTurnQueue();
 router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  let finishPortrait: (() => void) | undefined;
   try {
     const userId = req.session.userId!;
     const { id } = req.params;
@@ -574,6 +627,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       });
     }
     const { name, data, tokenImageUrl, gameSystem, updatedAt: loadedAt } = parsed.data;
+
+    if (tokenImageUrl !== undefined) finishPortrait = await portraitTurns.turnFor(id);
 
     // Find character first to check authorization
     const character = await prisma.character.findUnique({
@@ -661,6 +716,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         });
       }
       sheetData = validationResult.data;
+      if (sheetSystem === 'SHADOWDARK') {
+        const content = await applyBrowserContent((membership && character.campaignId) || 'personal', data, sheetData);
+        if (content.error) return res.status(400).json({ error: 'Validation Error', message: content.error });
+        sheetData = content.data;
+      }
     } else if (data !== undefined) {
       const flexible = validateFlexibleSheet(data);
       if (!flexible.success) {
@@ -723,13 +783,25 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
     const withCampaign = { campaign: { select: { id: true, name: true } } } as const;
     let updatedCharacter;
-    if (loadedAt !== undefined) {
+    const inventoryWrite = sheetSystem === 'SHADOWDARK' && data !== undefined;
+    if (inventoryWrite && !loadedAt && (hasInventoryIds(character.data) || hasInventoryIds(sheetData))) {
+      return res.status(409).json({ error: 'Conflict', code: 'CHARACTER_CHANGED', message: 'Reload the character before saving structured inventory.' });
+    }
+    if (inventoryWrite && hasInventoryIds(character.data)) {
+      const bound = await prisma.gearLightItem.findMany({ where: { characterId: id }, select: { itemId: true, item: true } });
+      const rows = (sheetData as { inventory?: { itemId?: string }[] }).inventory ?? [];
+      if (bound.some(binding => !isDeepStrictEqual(binding.item, rows.find(row => row.itemId === binding.itemId)))) {
+        return res.status(409).json({ error: 'Conflict', code: 'CHARACTER_CHANGED', message: 'Use Equipment lights before changing a deployed item.' });
+      }
+    }
+    const expectedVersion = loadedAt ?? (inventoryWrite ? character.updatedAt : undefined);
+    if (expectedVersion !== undefined) {
       // Saved only if the character is still the version the caller loaded.
       // Checked in the write itself, so a change landing after the read above
       // is caught too. Without it, a sheet open while the GM took hit points
       // put the old number back on its next save.
       const { count } = await prisma.character.updateMany({
-        where: { id, updatedAt: new Date(loadedAt) },
+        where: { id, userId: character.userId, campaignId: character.campaignId, updatedAt: new Date(expectedVersion) },
         data: updateData,
       });
       if (count === 0) {
@@ -749,14 +821,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
         const fresh = await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true } });
         return tx.character.update({
-          where: { id },
+          where: { id, userId: character.userId, campaignId: character.campaignId },
           data: data === undefined ? updateData : { ...updateData, data: toJson(sheetToStore(fresh.data)) },
           include: withCampaign,
         });
       });
     } else {
       updatedCharacter = await prisma.character.update({
-        where: { id },
+        where: { id, userId: character.userId, campaignId: character.campaignId },
         data: updateData,
         include: withCampaign,
       });
@@ -830,6 +902,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
             let changed = false;
             const nextTokens = readTokens(fresh.tokens).map((token) => {
               if (token?.characterId !== updatedCharacter.id) return token;
+              // A distinct picture is the GM's per-token override. The old
+              // portrait (including no picture) identifies following tokens.
+              if (normalizeAssetUrl(token.imageUrl || null, 'tokens') !== normalizeAssetUrl(character.tokenImageUrl || null, 'tokens')) return token;
               changed = true;
               return { ...token, imageUrl: updateData.tokenImageUrl ?? '' };
             });
@@ -935,6 +1010,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       error: 'Internal Server Error',
       message: 'Failed to update character',
     });
+  } finally {
+    finishPortrait?.();
   }
 });
 
@@ -979,8 +1056,9 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
     // is not there, and the campaign's open pages take it off their roster.
     const deletedFrom = await prisma.$transaction(async (tx) => {
       const held = await holdCharacter(tx, id);
+      if (await tx.gearLightItem.count({ where: { characterId: id } })) throw new LightCommandRefused('Drop carried equipment lights before deleting this character.');
       await removeFromEveryMemberCharacters(tx, id);
-      await tx.character.delete({ where: { id } });
+      await tx.character.delete({ where: { id, userId } });
       return held?.campaignId ?? null;
     });
     if (deletedFrom) announceCharacter(deletedFrom, 'character.deleted', id, userId);
@@ -989,6 +1067,7 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
       message: 'Character deleted successfully',
     });
   } catch (error) {
+    if (error instanceof LightCommandRefused) return res.status(error.status).json({ message: error.message });
     logger.error('Error deleting character', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
@@ -1068,9 +1147,10 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
       const { updatedCharacter, leftCampaignId } = await prisma.$transaction(async (tx) => {
         const held = await holdCharacter(tx, id);
         const leftCampaignId = held?.campaignId ?? null;
+        if (leftCampaignId && await tx.gearLightItem.count({ where: { characterId: id } })) throw new LightCommandRefused('Drop carried equipment lights before leaving the campaign.');
         if (leftCampaignId) await removeFromMemberCharacters(tx, ownerId, leftCampaignId, id);
         const updatedCharacter = await tx.character.update({
-          where: { id },
+          where: { id, userId: character.userId },
           data: { campaignId: null },
           include: {
             campaign: {
@@ -1147,11 +1227,12 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     const { updatedCharacter, fromCampaignId } = await prisma.$transaction(async (tx) => {
       const held = await holdCharacter(tx, id);
       const fromCampaignId = held?.campaignId ?? null;
+      if (fromCampaignId && fromCampaignId !== campaignId && await tx.gearLightItem.count({ where: { characterId: id } })) throw new LightCommandRefused('Drop carried equipment lights before changing campaigns.');
       if (fromCampaignId && fromCampaignId !== campaignId) await removeFromMemberCharacters(tx, userId, fromCampaignId, id);
       await addToMemberCharacters(tx, userId, campaignId, id);
       if (fromCampaignId !== campaignId) await clearGmNotes(tx, id);
       const updatedCharacter = await tx.character.update({
-        where: { id },
+        where: { id, userId: character.userId },
         data: { campaignId },
         include: {
           campaign: {
@@ -1175,6 +1256,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
       character: characterForReader(updatedCharacter, membership.role === 'GM'),
     });
   } catch (error) {
+    if (error instanceof LightCommandRefused) return res.status(error.status).json({ message: error.message });
     logger.error('Error assigning character to campaign', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',

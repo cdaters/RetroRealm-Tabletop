@@ -1,0 +1,23 @@
+{
+  "cozyVttVersion": "1.0",
+  "exportedAt": "2026-11-30T00:00:00Z",
+  "character": {
+    "name": "Neri of the Reeds",
+    "gameSystem": "SHADOWDARK",
+    "data": {
+      "characterName": "Neri of the Reeds",
+      "ancestry": "Reedkin",
+      "characterClass": "Chimekeeper",
+      "level": 1,
+      "stats": { "str": 12, "wis": 14 },
+      "ac": 12,
+      "hp": { "current": 4, "maximum": 6 },
+      "gearCapacityBonus": 2,
+      "inventory": [{ "name": "Pocket prism", "quantity": 1, "slots": 1 }, { "name": "Torch", "quantity": 3, "slots": 3 }],
+      "talents": [{ "name": "Lantern guide", "notes": "Ask the GM when it applies." }],
+      "abilities": [{ "name": "Choose a chime" }],
+      "spells": [{ "name": "Workshop echo", "tier": 1, "lost": false }],
+      "notes": "Synthetic manual sheet."
+    }
+  }
+}

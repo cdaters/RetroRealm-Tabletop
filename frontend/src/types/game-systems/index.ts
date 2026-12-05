@@ -11,10 +11,12 @@ export * from './fifthEdition';
 export * from './fantasyD20';
 // Export all Horror d100 types
 export * from './horrorD100Sheet';
+export * from './shadowdark';
 
 import type { FifthEditionCharacterData } from './fifthEdition';
 import type { FantasyD20CharacterData } from './fantasyD20';
 import type { HorrorD100Sheet } from './horrorD100Sheet';
+import type { ShadowdarkCharacterData } from './shadowdark';
 
 import { GameSystem } from '../gameSystem';
 
@@ -27,6 +29,7 @@ export type CharacterDataBySystem = {
   [GameSystem.FIFTH_EDITION]: FifthEditionCharacterData;
   [GameSystem.FANTASY_D20]: FantasyD20CharacterData;
   [GameSystem.HORROR_D100]: HorrorD100Sheet;
+  [GameSystem.SHADOWDARK]: ShadowdarkCharacterData;
 };
 
 /**
@@ -35,6 +38,7 @@ export type CharacterDataBySystem = {
 export type GameSystemCharacterData =
   | FifthEditionCharacterData
   | FantasyD20CharacterData
-  | HorrorD100Sheet;
+  | HorrorD100Sheet
+  | ShadowdarkCharacterData;
 
 export type { SheetChrome } from './sheetChrome';

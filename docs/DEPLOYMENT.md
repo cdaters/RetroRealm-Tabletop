@@ -1,15 +1,13 @@
-# CozyVTT — Deployment Guide
+# RetroRealm Tabletop Deployment Guide
 
-This guide covers deploying CozyVTT to a **production server** using Docker Compose (recommended) or manually. The default `docker compose up -d --build` command in this guide runs the **hardened production stack**: compiled binaries, Nginx reverse proxy, no exposed database/backend ports.
+Host a table on your private network with Docker Compose. The tested scope for `v0.1.0-rc.2` is a trusted private LAN. The proxy, HTTPS, Cloudflare Tunnel and manual deployment examples below come from CozyVTT. Public-facing RetroRealm Tabletop configurations are outside this version’s verified scope.
 
-> 🛠️ **Just want to hack on the code locally?** You're in the wrong file. See **[DEVELOPMENT.md](./DEVELOPMENT.md)** for the dev setup (hot reload, exposed ports, source-mounted volumes).
-
----
+Once setup is complete, [create a campaign and invite players](GM_GUIDE.md#creating-and-managing-campaigns). See [Appearance and branding](USER_GUIDE.md#appearance--theming) for instance settings.
 
 ## Table of Contents
 
 1. [Requirements](#requirements)
-2. [Docker Compose Deployment](#docker-compose-deployment)
+2. [Docker Compose Deployment](#docker-compose-deployment) and [Corresponding source](#corresponding-source)
 3. [Port Configuration](#port-configuration)
 4. [Using an External Reverse Proxy](#using-an-external-reverse-proxy)
 5. [SSL/TLS with Let's Encrypt](#ssltls-with-lets-encrypt)
@@ -44,6 +42,10 @@ This is the recommended path. `docker-compose.yml` is the production stack: Post
 
 ### 1. Clone the repository
 
+[Download the tagged RetroRealm Tabletop archive and SHA-256 checksums](INTEGRATED_RELEASE.md#install-and-offer-the-matching-source), or clone the tagged public source.
+
+Use the following command when installing the original upstream CozyVTT:
+
 ```bash
 git clone https://github.com/CheekyChinchilla/CozyVTT.git
 cd CozyVTT
@@ -71,6 +73,8 @@ CORS_ORIGIN=https://your-domain.com
 **Use letters and digits only in `DATABASE_PASSWORD`**, which is what `openssl rand -hex 16` gives you. The stack writes the password into the database's address, so a character such as `/`, `#`, `?` or `%` breaks that address. The database container still starts and looks healthy, but the backend cannot connect: `docker compose logs backend` shows `Database connection successful`, because that first check does not use the password, and then `Migration failed`, and the container keeps restarting. If you see that, check the password's characters first. A `$` has a different problem: Docker Compose reads a `$` in `.env` as the start of a variable name, so the password it uses is not the one you typed.
 
 `CORS_ORIGIN` is also the only other address a browser page may make changes from. A page on any other address, another port on the same server included, is refused if it tries to sign in, save or delete anything as whoever is signed in. CozyVTT serves the app and its API from one address, as the bundled nginx and every setup in this guide do, so that check needs nothing from you. Set `CORS_ORIGIN` to the address your players type, `https://`, host and any port included: email links are built from it unless you set `APP_URL`.
+
+For a private-LAN instance, set both `APP_URL` and `CORS_ORIGIN` to the address players enter in their browser, including its scheme and port. Bind `HTTP_PORT` to the host’s private interface or to loopback for use on the host. Keep PostgreSQL and the backend internal. Use a distinct Compose project and port assignments when the host already runs a table.
 
 ### Changing the database password
 
@@ -171,6 +175,16 @@ Stopping the backend takes about a second. A backend still starting stops once t
 **Some work goes on for a moment after the change that started it, and stopping waits up to 2 seconds for it.** The squares a player explored in the last second are saved, the map is sent to the table again after a change, and a password reset email asked for a moment before goes out. Nothing needs doing; if that work is still going after 2 seconds, `docker compose logs backend` says `Work started before the shutdown was still under way after 2 seconds; stopping without it` and the backend stops anyway.
 
 ---
+
+## Corresponding source
+
+Set `RETROREALM_REVISION` to the archive’s full commit, `RETROREALM_RELEASE_LABEL` to the edition label and `RETROREALM_SOURCE_DIR` to a directory containing the exact `<commit>.tar.gz` and its `GAME_CONTENT_NOTICES.md`. Use the archive that supplied the build files. In a clean Git checkout the operator can generate it with `git archive --format=tar.gz --output="$RETROREALM_SOURCE_DIR/$RETROREALM_REVISION.tar.gz" "$RETROREALM_REVISION"`. Copy the matching game notices there. Only downloadable source and notices belong in this directory.
+
+```sh
+docker compose -f docker-compose.yml -f compose.corresponding-source.yml up -d --build
+```
+
+After [first-time setup](#4-complete-the-setup-wizard), open **About & source** from sign-in, the dashboard, campaign information, or the tabletop controls. Compare the installed revision and downloaded SHA-256 digest with the release record. Repeat with an ordinary player. The upstream repository link credits CozyVTT. The installed release download supplies the actual downstream code.
 
 ## Port Configuration
 
@@ -1773,6 +1787,14 @@ docker compose logs backend | grep -i "upload limits"
 
 ## Updating CozyVTT
 
+### Updating and rolling back RetroRealm Tabletop
+
+Read the notes for the intended version and use that version’s matching source and images. Before upgrading, keep a consistent database backup with matching uploads, locally managed packs, configuration, previous images and exact source. Restore that set to a separate Compose project, test the new version there, and verify existing data and the corresponding-source download before updating the table your group uses.
+
+If you need to roll back after database migrations, restore the matching previous database and uploads and start the previous application images. Campaign ZIPs omit deployed inventory-backed equipment and fuel deadlines. Use [full-instance backups](#database-backups) to recover them.
+
+### Upstream CozyVTT update examples
+
 Read the new version's **Upgrading** notes at the top of `CHANGELOG.md` first, on GitHub before you pull or in your CozyVTT folder straight after. They say whether that release needs anything from you. If you are more than one release behind, read the notes of every release you skipped, oldest first: the commands below stay the same, and the database migrations of every release in between run in order on the first start. 1.5.2 needs one thing if a Cloudflare Tunnel or another proxy sits in front of CozyVTT: it needs `NGINX_TRUSTED_PROXIES` in `.env`, as [Visitor addresses and sign-in limits](#visitor-addresses-and-sign-in-limits) explains, or every visitor counts as the proxy's one address. Then:
 
 ```bash
@@ -2020,3 +2042,13 @@ The routes are the same whether the file is published or not, since the web clie
 - uploads checked by what the file contains, not by its name or the type it claims
 - Argon2id password hashing and a strong `SESSION_SECRET`
 - security headers on every response: from helmet on the API, and from the frontend container on the app page (the manual install's Nginx example sets them itself)
+
+<a id="downstream-shadowdark-release-operations"></a>
+
+## Shadowdark hosting and maintenance
+
+Use the Content Library to preview packs and choose sharing and personal-use policies separately. Pack imports require an administrator. See [the Shadowdark guide](SHADOWDARK.md) for installation and campaign access.
+
+When testing an upgrade away from your regular table, bind the test instance to loopback and use separate secrets with outbound mail disabled. Compare records and uploaded files after migration. Before rolling back, take a fresh full backup to preserve any work completed since the upgrade. See [Updating and rolling back RetroRealm Tabletop](#updating-and-rolling-back-retrorealm-tabletop).
+
+If you build the frontend image directly, pass `COZYVTT_SOURCE_RELEASE` and `COZYVTT_SOURCE_REVISION` as build arguments and mount the source directory read-only at `/usr/share/nginx/html/corresponding-source`. See [Corresponding source](#corresponding-source) for the archive and notice requirements. For release-specific dependency guidance, see the [security policy](../SECURITY.md).

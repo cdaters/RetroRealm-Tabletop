@@ -1,5 +1,7 @@
 import { io, Socket } from 'socket.io-client';
 import type { ManagerOptions, SocketOptions } from 'socket.io-client';
+import type { ShadowdarkStat } from '@/types/game-systems';
+import type { RollMode } from '@/utils/rollModes';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
@@ -529,7 +531,10 @@ class SocketClient {
    * or why it was refused. With no connection, or no answer in
    * ROLL_ANSWER_TIMEOUT_MS, it counts as not made.
    */
-  rollDice(data: DiceRollEvent): Promise<DiceRollAck> {
+  rollDice(data: DiceRollEvent | {
+    kind: 'shadowdark-ability'; characterId: string; tokenId: string;
+    ability: ShadowdarkStat; mode: RollMode;
+  }): Promise<DiceRollAck> {
     return this.askFor<DiceRollAck>('dice.roll', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again.");
   }
 

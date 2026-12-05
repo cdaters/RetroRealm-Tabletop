@@ -16,6 +16,7 @@ import { CharacterSheetErrorBoundary } from './ErrorBoundary';
 const FifthEditionSheet = lazy(() => import('./fifth-edition/FifthEditionCharacterSheet'));
 const FantasyD20Sheet = lazy(() => import('./fantasy-d20/FantasyD20CharacterSheet'));
 const HorrorD100Sheet = lazy(() => import('./horror-d100/HorrorD100CharacterSheet'));
+const ShadowdarkSheet = lazy(() => import('./shadowdark/ShadowdarkCharacterSheet'));
 
 export interface CharacterSheetRouterProps extends CharacterSheetProps {
   /**
@@ -55,6 +56,9 @@ export const CharacterSheetRouter: React.FC<CharacterSheetRouterProps> = ({
 
       case GameSystem.HORROR_D100:
         return <HorrorD100Sheet {...props} />;
+
+      case GameSystem.SHADOWDARK:
+        return <ShadowdarkSheet {...props} isTemplate={isTemplate} />;
 
       case null:
       case undefined:

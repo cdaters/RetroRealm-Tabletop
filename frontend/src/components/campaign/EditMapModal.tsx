@@ -45,6 +45,8 @@ interface OpenedValues {
   fogEnabled: boolean;
   globalIllumination: boolean;
   explorationEnabled: boolean;
+  wallsBlockMovement: boolean;
+  doorReachFeet: number | null;
 }
 
 /** The form's values for a map, with the same defaults the form fills in. */
@@ -61,6 +63,8 @@ function openedValues(map: CampaignMap): OpenedValues {
     fogEnabled: map.fogEnabled ?? true,
     globalIllumination: map.globalIllumination ?? true,
     explorationEnabled: map.explorationEnabled ?? true,
+    wallsBlockMovement: map.wallsBlockMovement ?? false,
+    doorReachFeet: map.doorReachFeet ?? null,
   };
 }
 
@@ -93,6 +97,8 @@ export default function EditMapModal({
   const [fogEnabled, setFogEnabled] = useState(true);
   const [globalIllumination, setGlobalIllumination] = useState(true);
   const [explorationEnabled, setExplorationEnabled] = useState(true);
+  const [wallsBlockMovement, setWallsBlockMovement] = useState(false);
+  const [doorReachFeet, setDoorReachFeet] = useState<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -132,6 +138,8 @@ export default function EditMapModal({
       setFogEnabled(map.fogEnabled ?? true);
       setGlobalIllumination(map.globalIllumination ?? true);
       setExplorationEnabled(map.explorationEnabled ?? true);
+      setWallsBlockMovement(map.wallsBlockMovement ?? false);
+      setDoorReachFeet(map.doorReachFeet ?? null);
       setPreviewZoom(1);
       setDetectedGrid(null);
       setIsDetecting(false);
@@ -203,6 +211,8 @@ export default function EditMapModal({
         fogEnabled,
         globalIllumination,
         explorationEnabled,
+        wallsBlockMovement,
+        doorReachFeet,
       };
       const data: UpdateMapRequest = changedFields(opened.current, current);
       if (spiritTouched.current) data.spiritLayerUrl = spiritAssetId ?? null;
@@ -500,6 +510,19 @@ export default function EditMapModal({
                 </div>
               </div>
 
+              <fieldset className="space-y-2 border-t border-stone-gray/20 pt-4">
+                <legend className="text-sm font-medium">Player movement</legend>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={wallsBlockMovement} onChange={e => setWallsBlockMovement(e.target.checked)} />
+                  Walls and closed doors block movement
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={doorReachFeet !== null} onChange={e => setDoorReachFeet(e.target.checked ? 5 : null)} />
+                  Limit door interaction distance
+                </label>
+                {doorReachFeet !== null && <label>Door reach (feet) <input type="number" min="0" max="100" step="1"
+                  value={doorReachFeet} onChange={e => setDoorReachFeet(Number(e.target.value))} /></label>}
+              </fieldset>
               {/* Lighting and fog: their own section under the grid and its
                   preview, so the preview stays beside the grid's settings. */}
               <div role="group" aria-labelledby="edit-map-lighting-fog" className="border-t border-stone-gray/20 pt-4 space-y-1">

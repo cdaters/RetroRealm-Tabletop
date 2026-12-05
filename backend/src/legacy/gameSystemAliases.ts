@@ -15,7 +15,7 @@
  */
 
 /** A game system, as it is stored and sent. */
-export type GameSystemName = 'FIFTH_EDITION' | 'FANTASY_D20' | 'HORROR_D100';
+export type GameSystemName = 'FIFTH_EDITION' | 'FANTASY_D20' | 'HORROR_D100' | 'SHADOWDARK';
 
 /** Each game system's value before 1.7.0, and its value now. */
 export const LEGACY_GAME_SYSTEMS: Readonly<Record<string, GameSystemName>> = Object.freeze({
@@ -40,6 +40,7 @@ export const LEGACY_GM = 'DM';
 export function normaliseGameSystem(value: unknown): GameSystemName | null | undefined {
   if (value === null) return null;
   if (typeof value !== 'string') return undefined;
+  if (value === 'SHADOWDARK') return value;
   const current = Object.values(LEGACY_GAME_SYSTEMS).find((name) => name === value);
   if (current !== undefined) return current;
   return Object.prototype.hasOwnProperty.call(LEGACY_GAME_SYSTEMS, value) ? LEGACY_GAME_SYSTEMS[value] : undefined;

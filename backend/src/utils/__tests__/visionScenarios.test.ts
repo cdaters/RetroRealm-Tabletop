@@ -12,7 +12,7 @@ import path from 'path';
 import { filterTokensByLighting } from '../spirit-layer';
 import type { Token } from '../../websocket/shared';
 
-interface ScenarioToken { id: string; x: number; y: number; controlledBy?: string; sightRadius?: number; size?: { width: number; height: number } }
+interface ScenarioToken { id: string; x: number; y: number; controlledBy?: string; visionEnabled?: boolean; sightRadius?: number; size?: { width: number; height: number } }
 interface Scenario {
   name: string;
   globalIllumination: boolean;
@@ -30,6 +30,7 @@ function toToken(t: ScenarioToken): Token {
     id: t.id, name: t.id, imageUrl: '', position: { x: t.x, y: t.y },
     size: t.size ?? { width: 1, height: 1 }, layer: 'token', visible: true,
     controlledBy: t.controlledBy ?? null, rotation: 0, conditions: [], metadata: {},
+    visionEnabled: t.visionEnabled,
     sightRadius: t.sightRadius ?? 0,
   } as unknown as Token;
 }

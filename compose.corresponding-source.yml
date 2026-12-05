@@ -1,0 +1,8 @@
+services:
+  frontend:
+    build:
+      args:
+        COZYVTT_SOURCE_RELEASE: ${RETROREALM_RELEASE_LABEL:-RetroRealm Tabletop}
+        COZYVTT_SOURCE_REVISION: ${RETROREALM_REVISION:?Provide the full commit for this build}
+    volumes:
+      - ${RETROREALM_SOURCE_DIR:?Provide the matching source directory}:/usr/share/nginx/html/corresponding-source:ro

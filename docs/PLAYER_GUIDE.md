@@ -1,7 +1,9 @@
 <!-- This file holds material under the ORC License, beside CozyVTT's own text under the AGPL-3.0. -->
 <!-- See GAME_CONTENT_NOTICES.md for the notice and credits. -->
 
-# CozyVTT Player Guide
+# RetroRealm Tabletop Player Guide
+
+[Accept your invitation](#accepting-a-campaign-invitation) to join your group. Bring a paper sheet or create a character in the app.
 
 Welcome, adventurer! This guide will get you from "I got an invitation link" to "I'm rolling dice with my friends" as quickly and painlessly as possible.
 
@@ -95,6 +97,7 @@ Ask your GM which system you're playing:
 | 5E (SRD 5.1) | Heroic fantasy with classes, levels and a d20 |
 | Fantasy d20 (ORC) | Tactical fantasy with three actions a turn, proficiency ranks and four degrees of success |
 | Horror d100 | Investigative horror on percentile dice, with Sanity and rolls from your characteristics |
+| Shadowdark RPG | Blank character sheet with level 0 support, gear slots, and roll-to-cast magic in this local fork |
 | Flexible | Homebrew or rules-light systems |
 
 *Screenshot pending — New character dialog with game system options.*
@@ -146,7 +149,7 @@ On a computer, or a tablet held sideways, the page has three main areas, describ
 - A character with hit points on its sheet shows a bar on its card, with the current and maximum beside it. On your own character you also get a row of buttons to change them: **−5**, **−** (one down), **+** (one up) and **+5**. Your GM has them on every character. The minus buttons are damage, so in 5E and Fantasy d20 your temporary hit points go first, and your hit points stop at 0. A Horror d100 character's hit points go below 0 when the damage is more than is left, since its rules keep track of the number
 - Click a character to read its sheet. Right-click one for a menu (on a touch screen, press and hold it): **View Character Sheet** for anyone's character, and for your own **Roll...**, **Temporary HP...** (see [Temporary hit points](#temporary-hit-points)), **Edit Character Sheet** and **Remove from Campaign**, which takes the character out of the campaign and keeps it in your library
 - If you're curious about your fellow adventurers, it's all here
-- **Your role** at the bottom of the **Campaign Info** panel, and under it **Leave Campaign**, which takes you out of the campaign after asking (see [Leaving a campaign](#leaving-a-campaign)), and **About CozyVTT**, which shows the credits for the game rules the sheets use (see [Credits](USER_GUIDE.md#credits))
+- **Your role** at the bottom of the **Campaign Info** panel, and under it **Leave Campaign**, which takes you out of the campaign after asking (see [Leaving a campaign](#leaving-a-campaign)), and **About & source**, which shows the credits for the game rules the sheets use (see [Credits](USER_GUIDE.md#credits))
 
 ### Center — The Map
 This is the battle map. During a session, you'll see your token here and can move it: click it to pick it up, then click where it should go ([Moving Your Token](#moving-your-token)). On a tablet or a phone, see [On a touch screen](#on-a-touch-screen). The toolbar at its top left zooms and fits the view, and you move the view by dragging an empty part of the map ([Moving Around the Map](USER_GUIDE.md#moving-around-the-map)). The map may be a picture your GM uploaded or one they drew in CozyVTT; it works the same either way. When the GM saves a change to the map you are on, its picture changes where you are: your view, and a token you are holding, stay as they were.
@@ -182,7 +185,7 @@ On a phone, on most tablets held upright and in a browser window narrower than 1
 | **Chat** | The chat. A number on the button counts the messages that came in while it was closed |
 | **Dice** | The dice roller |
 | **Initiative** | The turn order |
-| **Party** | The campaign's info, the roster with your character's hit point buttons, **Leave Campaign** and **About CozyVTT** |
+| **Party** | The campaign's info, the roster with your character's hit point buttons, **Leave Campaign** and **About & source** |
 | **More** | **Notes**, **Session** (the vibe and past sessions), **Documents** (your GM's rulebooks and handouts) and **Shortcuts** |
 
 Each opens as a sheet over the map. Chat, Dice, Initiative and Party open at half the screen's height, so you can watch the map, and pinch, pan or tap it, while you chat or roll. Tap the bar at the top of the sheet, or drag it up, for the full height. Close it with its **✕**, its button or **Map**, a drag down, or your phone's **Back**. **Back** also closes a window opened over the map, such as a character sheet; its editor asks **Discard Changes?** first if you have changed something.
@@ -420,7 +423,7 @@ On a phone or a tablet some controls are bigger than on a computer, at least 44 
 
 Try to finish a move on a square somebody is already standing in and the move is refused, with a note saying who is in the way, or "Someone" for a creature hidden from you under fog. That matches the rules: you can move *past* another creature, but you can't end your move on top of one.
 
-A creature at **zero hit points** is the exception. It's drawn faded to show it's down, and you can move onto its square — the body stays there marking where it fell without getting in the way of the fight. That only works when you can see its hit points: another player's character, or a creature whose HP bar the GM has turned on. A creature whose hit points the GM keeps hidden looks standing to you until the GM removes it.
+A visible creature at **zero hit points** is drawn faded to show it's down, and you can move onto its square. The body stays where it fell. You can see when it goes down or gets back up even when the GM keeps its HP bar hidden.
 
 If your token ends up underneath another one anyway — your GM can place tokens wherever they like — clicking the square still picks up **your** token, not the one drawn over it. You can always get your own token back.
 
@@ -821,3 +824,32 @@ In the chat box:
 *For a complete feature walkthrough including asset management, see the [User Guide](USER_GUIDE.md).*
 
 *Running your own campaign? Check out the [GM Guide](GM_GUIDE.md).*
+
+
+## Shadowdark character sheets
+
+In Inventory, choose **Browse equipment**, review the source, then add a new stack or link an existing item. Review the change in slots before linking. Expand item details to mark it equipped. The sheet preserves handwritten notes and slot overrides.
+
+The summary shows HP, AC, level, XP and gear use. Use Overview for ability checks when the table allows them, Inventory for row totals, Features for ancestry abilities and talents, and Magic for casting records. Owners can enter custom values or use the search beside identity, inventory, patron and magic fields to select enabled content. A player who controls a linked token can make the supported ability checks from its sheet using Normal, Advantage or Disadvantage. See [the Shadowdark guide](SHADOWDARK.md).
+
+### Using carried Shadowdark lights
+
+During an active game, open your linked token's menu and choose **Equipment lights**. Light a torch from your supplies or spend one flask of oil to light a lantern. Covering a lantern lets its fuel keep burning. Douse it to keep the remaining oil. The panel shows how much time is left after a reload. Use **Drop**, **Pick up**, or choose a nearby recipient for **Transfer**. Ask the GM to resolve an uncertain path. [Equipment and fuel details](SHADOWDARK.md#equipment-lights-on-the-map)
+
+### Starting a Shadowdark character
+
+Choose **Build a Shadowdark character** in the creation dialog. Pick guided or random creation, enter physical dice or roll on screen, then review the sheet before confirming. Choose **Use** on a shared Character Template for your own independent copy. [Character creation details](SHADOWDARK.md#building-a-character-or-template)
+
+### Playing from a linked Shadowdark sheet
+
+The owner edits a character. A controller can move the assigned token, make supported ability checks and use eligible equipment on the active map. Someone viewing a sheet or a shared-screen map gains no editing authority. Ask the GM to check the token link, control, visibility and approved campaign sources if **Equipment lights** is unavailable.
+
+Open **Equipment lights** to light one torch or a lantern with oil. The remaining time follows the actual source. Drop it, pick it up or transfer it to a nearby eligible character. Cover a lantern to hide its illumination while fuel continues to burn. Ask the GM about an unclear route, magical Light or a situational feature. The [Shadowdark guide](SHADOWDARK.md) explains purchases, attack profiles, spell checks and manual overrides.
+
+### Shadowdark advancement and character imports
+
+Choose a starting level from zero through ten in the Shadowdark builder. For a higher-level character, review the first-level sheet, then apply each level to the draft. The same level review is available when editing an existing sheet. Enter your physical hit dice or choose **Roll hit dice**. Review maximum HP, XP, title and talent allowance. Record talents in Features and use Magic for available spells and resources. Save after reviewing the draft. The core XP and HP rules are on printed page 39. A level-zero survivor chooses a class for the first-level transition. The GM can use a manual ruling for a class whose progression is situational.
+
+**Import Character** also recognizes the unversioned Shadowdarklings JSON layout with stats, rolledStats, gear and level history. The offline adapter maps identity, ability scores, maximum HP, AC, currency and inventory. Check current HP, spells, talents and item slots. The original values remain available under **Imported source record** and in native JSON exports. Imported names confer no pack authorization.
+
+A GM can offer you a character in the campaign roster. Choose **Accept character** or **Decline**. An accepted transfer preserves the character and its equipment in play.

@@ -1,0 +1,1 @@
+ALTER TABLE "Map" ADD COLUMN "wallsBlockMovement" BOOLEAN NOT NULL DEFAULT false, ADD COLUMN "doorReachFeet" INTEGER;

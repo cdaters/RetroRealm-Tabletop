@@ -70,6 +70,7 @@ enum GameSystem {
   FIFTH_EDITION
   FANTASY_D20
   HORROR_D100
+  SHADOWDARK
 }
 
 enum InvitationStatus {
@@ -245,9 +246,14 @@ model Campaign {
   lastPlayedAt DateTime?
 
   // Relations
+  tabletopDisplay    TabletopDisplay?
   memberships        CampaignMembership[]
   invitations        CampaignInvitation[]
   maps               Map[]                @relation("CampaignMaps")
+  lightClocks        LightClock[]
+  lightCreations     LightCreation[]
+  gearLightReceipts   GearLightReceipt[]
+  independentGearLights Boolean @default(false)
   characters         Character[]
   messages           Message[]
   diceRolls          DiceRoll[]
@@ -262,6 +268,14 @@ model Campaign {
 
   @@index([ownerId])
   @@index([status])
+}
+
+// Dedicated display credentials never appear in ordinary campaign reads.
+model TabletopDisplay {
+  campaignId String @id
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  keyHash    String
+  camera     Json?
 }
 
 model CampaignMembership {
@@ -425,7 +439,22 @@ model Session {
 // CHARACTER MANAGEMENT
 // ============================================
 
+model CharacterHandoff {
+  id String @id @default(uuid())
+  characterId String @unique
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  campaignId String
+  offeredBy String
+  fromUserId String
+  toUserId String
+  sheetVersion DateTime
+  expiresAt DateTime
+  @@index([campaignId, toUserId])
+}
+
 model Character {
+  handoff CharacterHandoff?
+  gearLights GearLightItem[]
   id String @id @default(uuid())
 
   // Ownership
@@ -512,6 +541,8 @@ model Map {
   width    Int // In grid units
   height   Int // In grid units
   gridSize      Int    @default(50) // Pixels per grid square
+  wallsBlockMovement Boolean @default(false)
+  doorReachFeet Int?
   feetPerSquare Int    @default(5)  // Feet represented by one grid square
   diagonalRule  String @default("flat") // "flat" (5E: every diagonal one square) or "alternating" (Fantasy d20: 5 then 10 feet)
   // The colour a map drawn in CozyVTT was made in, as #rrggbb: what
@@ -543,9 +574,62 @@ model Map {
   // Relations
   activeCampaigns Campaign[] @relation("CurrentMap")
   explorations    MapExploration[]
+  gearLights      GearLightItem[]
   drawings        MapDrawing[]
 
   @@index([campaignId])
+}
+
+/// A burn budget shared by one or more map sources. A running clock has a
+/// deadline; a stopped clock holds its remaining milliseconds (zero if spent).
+model LightClock {
+  id          String   @id @default(uuid())
+  campaignId  String
+  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  deadline    DateTime?
+  remainingMs Int
+  revision    Int      @default(0)
+  shared      Boolean  @default(false)
+
+  @@index([deadline])
+  @@index([campaignId])
+}
+
+/// One physical item while it participates in map lighting. The normal
+/// inventory row is present only while held. The record retains it on the ground.
+model GearLightItem {
+  sourceId    String @id
+  mapId       String
+  map         Map    @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  characterId String?
+  character   Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
+  itemId      String
+  item        Json
+  kind        String
+
+  @@unique([characterId, itemId])
+  @@index([mapId])
+}
+
+model GearLightReceipt {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  commandId  String
+  actorId    String
+  command    Json
+  sourceId   String
+
+  @@id([campaignId, commandId])
+}
+
+/// A creation receipt prevents a retried request from recreating a source
+/// even after the source has moved or been removed.
+model LightCreation {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  sourceId   String
+
+  @@id([campaignId, sourceId])
 }
 
 /// One drawing on one map: a stroke, a shape or a text label, with who drew
@@ -873,7 +957,7 @@ model SystemSettings {
   setupCompleted Boolean @default(false)
 
   // Instance Configuration
-  instanceName String  @default("CozyVTT")
+  instanceName String  @default("RetroRealm Tabletop")
   timezone     String  @default("UTC")
 
   // User Registration Settings
@@ -894,4 +978,12 @@ model SystemSettings {
   // Metadata
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// Private instance catalog. Created only when an administrator confirms the
+// first change. Separate from appearance/settings returned to other users.
+model ShadowdarkLibrary {
+  id       Int    @id
+  revision String
+  manifest Json
 }

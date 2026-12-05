@@ -57,6 +57,12 @@ export const GAME_CONTENT_NOTICES: readonly { system: string; lines: readonly st
       `CozyVTT's Horror d100 sheet follows this document's rules for a character, in CozyVTT's own words.`,
     ],
   },
+  {
+    system: GAME_SYSTEM_LABELS[GameSystem.SHADOWDARK],
+    lines: [
+      `RetroRealm Tabletop is an independent product published under the Shadowdark RPG Third-Party License and is not affiliated with The Arcane Library, LLC. Shadowdark RPG © 2023 The Arcane Library, LLC.`,
+    ],
+  },
 ];
 
 /** What the ORC licence asks CozyVTT to say of its own material, beside the two ORC notices. */

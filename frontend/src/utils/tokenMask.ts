@@ -16,7 +16,8 @@
 // would forward it. Kept: the id, where it stands, how big it is, which plane
 // it is on, whether it is visible, and the flag itself, so a client can draw
 // a shape and a question mark in the right place. Everything else is a
-// neutral default. No name or picture. No conditions or metadata. No
+// neutral default. A visible creature can show that it is down. No name or
+// picture. No conditions or metadata. No
 // character or template link, because the client's character-sheet cache
 // would otherwise name it and show its hit points. No disposition, because
 // the ring drawn around a token encodes it. No hit points. No controller,
@@ -41,7 +42,8 @@ export interface MaskableToken {
   controlledBy?: string | null;
   type?: string;
   disposition?: unknown;
-  hp?: unknown;
+  hp?: { current: number } | null;
+  downed?: boolean;
   showHpBar?: boolean;
   initiative?: number | null;
   displayMode?: string;
@@ -50,6 +52,7 @@ export interface MaskableToken {
   notes?: unknown;
   statBlock?: unknown;
   sightRadius?: unknown;
+  visionEnabled?: boolean;
 }
 
 /** Every field a masked token has, so a test can pin the exact set. */
@@ -101,6 +104,7 @@ export function maskObscuredToken<T extends MaskableToken>(token: T): T {
     initiative: null,
     displayMode: 'pog',
     creatureTemplateId: null,
+    ...(token.downed === true && { downed: true }),
   };
   // Whatever fields T has beyond these are exactly what the mask leaves out.
   return masked as T;
@@ -134,6 +138,7 @@ export const PLAYER_TOKEN_FIELDS = [
   'showHpBar',
   'initiative',
   'sightRadius',
+  'visionEnabled',
   'displayMode',
   'creatureTemplateId',
   'obscured',
@@ -151,9 +156,15 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean): T 
   const listed = PLAYER_TOKEN_FIELDS.filter((field) => field in token).map((field) => [field, token[field]]);
   // Whatever fields T has beyond the list are exactly what this leaves out.
   const sent = Object.fromEntries(listed) as T;
+  // Derive this from the creature's own HP before redacting it. A linked
+  // character uses the sheet's live HP, which can differ from the token copy.
+  if (token.visible && token.type !== 'object' && !token.characterId && token.hp?.current === 0) {
+    sent.downed = true;
+  }
   if (!(own || token.showHpBar === true)) delete sent.hp;
   if (!own) {
     delete sent.sightRadius;
+    delete sent.visionEnabled;
     // The link resolves to a library entry, whose stat block and true name
     // the GM may have renamed the token to hide.
     delete sent.creatureTemplateId;

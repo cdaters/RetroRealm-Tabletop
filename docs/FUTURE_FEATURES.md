@@ -1,5 +1,7 @@
 # Future Features & Backlog
 
+<img src="../assets/branding/d20-retrorealm-tabletop-logo-flame.webp" width="96" alt="" />
+
 A running list of features, polish, and ideas that have been discussed or scoped but are not yet built. Use this to capture work that's not ready for the current release without losing the idea.
 
 **How to use this doc:**
@@ -65,18 +67,33 @@ Bugs confirmed in a released version and not fixed yet. Each entry starts with t
 - **Maximum hit points, power points and Sanity a GM can type on a Horror d100 sheet.** The sheet works the three out (from CON and SIZ, from POW, and from Knowledge (Blasphemous Lore)) and shows them without a box, though the sheet stores them so that a GM may change them. A group using the open d100 rules' Total Hit Points option, CON plus SIZ undivided, cannot hold that maximum through the editor, and neither can a GM who rules a character's maximum up or down. It needs a box for each, a way to say the number is the GM's and no longer follows its characteristic, and the roster's hit point bar reading the same number.
 - **Easy and Difficult rolls on a Horror d100 sheet.** A Horror d100 sheet has no **Roll mode**: a roll is a single d100 against the full chance. The open d100 rules double the chance of an Easy roll and halve a Difficult one, and give a special and a critical success at a fifth and a twentieth of the chance. A menu on each stat could offer the two, and the dice could say which level a roll reached. This replaces the entry for an extra tens die.
 
+- **Shared card decks.** Explore a small deck service when a supported table needs it. Define shuffle, draw, discard, undo and private hands across reconnects and exports.
+
+### Instance operations
+
+- **Read-only server log viewer.** Build separately from the existing admin activity log. Limit access to administrators, redact secrets, bound and page the output, and use configured application log sources. Keep the Docker socket out of the web app.
+
 ### GM tools
 
 - **Let the GM read whispers, as a campaign setting.** A whisper is for its two people alone, and the GM sees one only when they are one of them. Some tables may want the GM copied on whispers between players, to keep the game's secrets in one place or to watch for harassment. A **GM can read whispers** setting in **Campaign Settings**, off by default, would make the GM one more reader, on the live message (`handlers/chat.ts`) and in the chat history (`GET /api/campaigns/:campaignId/messages`), and the **To** list would then say "Only you, Mara and the GM can see this". It needs a column on `Campaign` (a migration). Build it if tables ask.
-- `after the next release` **A light a token carries.** A torch, a lantern or a *Light* cantrip moves with whoever holds it, but every light today is placed on the map at a fixed point (`LightSource`, in map pixels), and a token has only its own darkvision (`sightRadius`). A token would carry a light of its own, with bright and dim radius, colour and on/off as a map light has, drawn at its centre and following it as it moves, kept with the token when it is saved as a template or creature. The server decides what players see by the lights (`filterTokensByLighting` in `backend/src/utils/spirit-layer.ts`, and the line-of-sight cache for lights), so a carried light has to count there too, and to move with the token when it is put down; while it is carried, the light stays where the token stands, as sight does.
+- **Equipment-backed player lighting.** Verified in development in M3.1.8. Players can light, carry, drop and transfer equipment, and use oil with lanterns. Magical Light still needs target and duration adjudication.
+- **Shadowdark content adoption.** Development supports explicit legacy gear adoption, versioned equipment and feature snapshots, stack sizing and manual slot overrides. Comparing a saved definition with a later source revision remains planned.
+- **Administrator-managed offline Shadowdark packs.** Admin preview, atomic installation, source sharing and campaign configuration are implemented in development. Editable custom definitions remain planned. Keep published software separate from privately maintained content. Confirm each Core, Cursed Scroll, third-party or custom source's actual categories and permissions. Add definitions for ancestry, class, background, deity, language, features, talents and tables, patrons and boons, resources, spell lists, gear, creatures, advancement, pregens, treasure and encounters incrementally. Preserve snapshots and native JSON after a source changes.
+- **Shadowdark content in the Creature Library.** Development includes campaign-scoped local pack import, native stat blocks, source and level filters, duplication, editable custom copies and token placement. Broader catalogs and complex attack automation remain open. Preserve existing creature and token snapshots when a pack is disabled or replaced. Keep ordinary browsing and placement offline.
+- **Shadowdark character building and advancement.** M3.1.9 development includes a shared character and template builder for guided and random level-zero and level-one creation, physical or digital dice, review and native JSON. Comprehensive advancement and external adapters remain planned.
+- **Map-only tabletop display.** The private M4 branch has a campaign-paired read-only screen, combined eligible vision, fullscreen, permitted overlays and optional GM camera follow. Physical-table adoption is documented in the GM Guide.
+- **Regional daylight.** Let GMs draw daylight polygons around dark interiors, respecting walls, open entrances and carried lights. Time-of-day integration is optional.
+- **Further controller actions and a portrait pin.** Review attack, spell and item permissions separately from the ability checks verified in development. A per-token portrait pin would let identical images follow different update policies.
 
 - **Keep a creature's token picture from players until it is on the table.** A map's picture stays out of a player's Asset Library until the table is on a map using it (`mapPictureHidden` in `backend/src/services/permissions.ts`), but token pictures are listed to every member at once, so the picture of a creature uploaded into the campaign's library for a later scene shows there before the creature appears. Token pictures would need a rule of their own: listed for a player while a token on the current map, a character or a template in the campaign uses it, or while they uploaded it.
-- **Show that a hidden-HP creature is down.** Players are sent a creature's hit points only when its HP bar is on, so a creature at 0 HP with its bar off still looks standing to them and blocks its square. A separate "down" flag the server could send without the numbers would let the body fade and be stood on.
 - **GM soundboard (layered audio).** One track plays at a time today: a one-shot from the Atmosphere panel replaces the vibe's music until it ends or is stopped, and then the music returns. True layering, the vibe's bed plus one-shot effects over it, needs a second audio channel end to end: stored state, its own broadcast, a second player element with volume and fade, and the asset read rule widened to every asset in the playing set. That is the foundation of a GM soundboard and belongs with it.
+- **Positional and zone-based environmental audio.** Build on layered audio and existing asset grants. Reuse map coordinates and consider tabletop display listeners, GM controls, occlusion and hidden zone privacy.
+- **Secret doors and keyed GM locations.** Design filtered geometry and reveal transitions before exposing markers or door state. Keep keyed location content GM-only until deliberately shared.
+- **Portable adventures and map packages.** Extend existing campaign archives and Universal VTT map exchange where they leave gaps for selective reuse, shared dependencies, private assets and merge previews.
 - **Reveal an obscured token to one player.** Obscure Identity is all-or-nothing today. A Perception roll that lets one player make the creature out, while the others still see a shape, needs a per-player reveal kept on the server, the way explored memory is kept per user.
-- **A per-token "vision on/off" switch.** A token with its vision turned off contributes nothing to what its player sees, useful when a player controls several tokens (a familiar, a mount, an unconscious character) and one of them should not see. A boolean on the token JSON, GM-only like `sightRadius`, applied where the viewer set is built (`filterTokensByLighting` on the server, the `viewerOwn` filter in `MapCanvas`) so the shared visibility rule stays untouched; it needs carrying through every place a token is created or copied, the import schemas, and the shared vision fixture. The projected-screen case it was first asked for (#67) is covered by previewing from a token instead.
+- **Per-token vision.** Verified on the private M4 feature branch. The GM can disable a placed token as a viewpoint while preserving its controller and darkvision radius. The dedicated display still needs its own campaign-scoped party projection and camera.
 - **Optionally reveal along a carried token's path.** Sight and explored memory follow a token only where it is put down, for every drag. A GM could choose instead that a player's explored areas fill in along the path as the GM drags their token, to walk a party through a map ahead of play. A per-map flag beside **Remember Explored Areas** could offer that, off by default. The drag frames already carry `dragging: true`, so the switch would be one decision in the store's `receiveTokenMove`: apply a frame as a move when the map allows it. It needs a column with a default (an additive migration), the map settings route and broadcast, the Edit Map checkbox and the GM guide. Not planned for any release yet.
-- **Wall collision (`wallsBlockMovement`).** Previously implemented and removed due to bugs. If reattempted, start fresh without reviving the old code.
+- **Wall collision (`wallsBlockMovement`).** Previously implemented and removed due to bugs. A new server-authorized design should cover token footprints, diagonal paths and corners, closed doors, open passages, windows, GM repositioning and hidden geometry.
 - **Auto-detection of walls from map images.** LLM, contour, and trace approaches all failed previously. Treat any future attempt as new R&D, not a continuation.
 - **Paint over an uploaded picture.** Mapmaker is meant only for a map drawn in CozyVTT, whose picture is tagged `cozyvtt-drawn-map`, and for a map with no picture. Adding a door or a passage to an uploaded map picture would need the picture copied into the campaign's library first, so the uploaded file is never changed, and a limit on how large a picture opens to paint on a phone.
 - `after the next release` **Layers for Mapmaker.** A floor and a detail layer, flattened on save, so a floor's texture can be changed under what is drawn over it; only if GMs ask for it after using Mapmaker.
@@ -236,7 +253,7 @@ Bugs confirmed in a released version and not fixed yet. Each entry starts with t
   `POST /api/characters/:id/assign` moves a character between *campaigns*, not
   between owners. Building it means a new route (GM only, target must be a
   member of the same campaign), moving the character between both memberships'
-  `characterIds` as well as changing `userId`, and a player picker in the menu.
+  `characterIds` as well as changing `userId`, and a player picker with explicit confirmation. Preserve sheet ID, associated tokens, equipment, carried lights and existing controller permissions.
 
 - **Fantasy d20 strikes worked out from their parts.** A strike stores its
   attack bonus as typed, beside a proficiency rank, an attribute and an item
@@ -333,6 +350,19 @@ Bugs confirmed in a released version and not fixed yet. Each entry starts with t
   view.
 
 ---
+
+## Shadowdark follow-up
+
+- Additional source packs can extend generation, advancement, mount equipment, magic items, treasure and encounter tables. Multi-variant elementals and variable-HP hydras still need representations. Adventure-specific content remains outside the current work.
+- Batch gauntlet creation and advanced patron or situational talent automation remain future work. Each replacement character can currently be reviewed and created individually.
+
+### Planned development sequence
+
+- **M4 dedicated tabletop display.** Extend the map-only display entry above with campaign-scoped read-only access, combined eligible party sight, per-token vision, safe reconnects, a camera controlled by the GM and optional readable presentation overlays.
+- **M5 movement and environmental interaction.** The private M5 branch adds opt-in server collision, movement paths, footprint-aware door reach and GM-revealed secret doors. Exploration remains destination-based. Continuous exploration needs the server to sample a committed path against current walls and lighting before recording memory. Regional daylight needs a common region mask in the player, tabletop and server token projections.
+- **M6 character lifecycle.** The private M6 branch adds consent-based ownership handoffs, level-by-level reviewed creation and advancement, and a versioned offline Shadowdarklings adapter. ShadowDork needs a verified character-file example. Revision recovery still needs an inventory-aware restore that preserves deployed items and running fuel clocks.
+- **GM preparation and campaign portability.** Plan keyed rooms, selective adventure packaging, encounter and treasure tables, mount gear and campaign archive recovery of deployed equipment, timers and inventory bindings.
+- **Optional solo play.** Evaluate solo party management, group or chaos initiative, round-based lighting, luck, a configurable oracle, owner-imported tables, prompts, a journal and procedural exploration. Standard multiplayer Shadowdark keeps its usual rules.
 
 ## Won't Do
 

@@ -33,6 +33,7 @@
 import { abilityModifier, exhaustionLevel, formatModifier } from './fifthEdition';
 import { fantasyD20PerceptionTotal, fantasyD20SkillTotal } from './fantasyD20';
 import { normaliseGameSystem } from '../../legacy/gameSystemAliases';
+import { shadowdarkModifier } from './shadowdark';
 
 // ---------------------------------------------------------------------------
 // Result type
@@ -293,6 +294,11 @@ export function resolveCharacterInitiative(
     case 'FANTASY_D20':
       return d20With(fantasyD20InitiativeBonus(data));
 
+    case 'SHADOWDARK': {
+      const dex = rec(rec(data)?.stats)?.dex;
+      return typeof dex === 'number' ? d20With(shadowdarkModifier(dex)) : null;
+    }
+
     case 'HORROR_D100': {
       // Not a roll. Horror d100 ranks combatants in DEX order, highest
       // first: the rules have no initiative die. (Whatever moves a
@@ -325,11 +331,15 @@ export function resolveStatBlockInitiative(
   gameSystem: string | null | undefined,
   statBlock: unknown
 ): InitiativeResolution | null {
-  if (gameSystem !== 'FIFTH_EDITION') return null;
+  if (gameSystem !== 'FIFTH_EDITION' && gameSystem !== 'SHADOWDARK') return null;
   const block = rec(statBlock);
   const label = block?.gameSystem;
   if (typeof label === 'string' && label !== '' && (normaliseGameSystem(label) ?? label) !== gameSystem) {
     return null;
+  }
+  if (gameSystem === 'SHADOWDARK') {
+    const modifier = rec(block?.attributeModifiers)?.dex;
+    return typeof modifier === 'number' ? d20With(modifier) : null;
   }
   const abilities = rec(block?.abilities);
   if (!abilities || typeof abilities.dex !== 'number') return null;

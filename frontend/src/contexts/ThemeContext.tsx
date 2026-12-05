@@ -69,7 +69,7 @@ const ThemeContext = createContext<ThemeContextValue>({
   refreshAppearance: async () => {},
   mascotUrl: '/default-mascot.png',
   logoUrl: '/default-logo.png',
-  faviconUrl: '/default-mascot.png',
+  faviconUrl: '/favicon-32.png',
   applyUserPreferences: () => {},
 });
 
@@ -149,15 +149,10 @@ function resolveColors(
   return theme.colors;
 }
 
-/** Apply a full system AppearanceSettings record (theme + font + favicon). */
+/** Apply a system theme and font. */
 function applySystemAppearance(data: AppearanceSettings) {
   applyThemeColors(resolveColors(data.themeId, data.customThemeColors));
   applyFont(getFontById(data.fontId) || FONT_OPTIONS[0]);
-
-  if (data.customFaviconUrl) {
-    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-    if (link) link.href = data.customFaviconUrl;
-  }
 }
 
 /** Synchronously paint cached user theme on first render to avoid flash. */
@@ -198,9 +193,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setAppearance(data);
 
       // Always update favicon (system-wide branding).
-      if (data.customFaviconUrl) {
-        const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-        if (link) link.href = data.customFaviconUrl;
+      for (const icon of document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')) {
+        icon.dataset.defaultHref ??= icon.getAttribute('href') || '/favicon-32.png';
+        icon.href = data.customFaviconUrl || icon.dataset.defaultHref;
       }
 
       // Only repaint theme/font if no user overlay is active. Otherwise the
@@ -277,12 +272,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // The browser tab shows the instance's name.
   useEffect(() => {
     if (!appearance) return;
-    document.title = appearance.instanceName?.trim() || 'CozyVTT';
+    document.title = appearance.instanceName?.trim() || 'RetroRealm Tabletop';
   }, [appearance]);
 
   const mascotUrl = appearance?.customMascotUrl || '/default-mascot.png';
   const logoUrl = appearance?.customLogoUrl || '/default-logo.png';
-  const faviconUrl = appearance?.customFaviconUrl || '/default-mascot.png';
+  const faviconUrl = appearance?.customFaviconUrl || '/favicon-32.png';
 
   return (
     <ThemeContext.Provider

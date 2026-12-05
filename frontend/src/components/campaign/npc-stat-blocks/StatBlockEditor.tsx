@@ -49,8 +49,9 @@ export default function StatBlockEditor({
   );
   const model = creatureModel(gameSystem);
   const { minScore, maxScore } = statBlockNumberBounds(gameSystem);
-  const isFantasyD20 = model === 'fantasyD20';
-  const fantasyD20Modifiers = readAttributeModifiers(statBlock);
+  const isShadowdark = model === 'shadowdark';
+  const usesModifiers = model === 'fantasyD20' || isShadowdark;
+  const modifiers = isShadowdark ? statBlock.attributeModifiers : readAttributeModifiers(statBlock);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['core', 'abilities']));
 
   const toggleSection = (section: string) => {
@@ -135,14 +136,14 @@ export default function StatBlockEditor({
                 className="input-cozy input-cozy-number w-full text-xs text-center"
               />
             </div>
-            {isFantasyD20 ? (
+            {usesModifiers ? (
               <div>
                 {/* Fantasy d20 rates creatures by Level, not Challenge Rating. */}
                 <label className="text-[10px] text-ink-muted block mb-0.5" htmlFor="statblock-level">Level</label>
                 <input
                   id="statblock-level"
                   type="number"
-                  min={-1}
+                  min={isShadowdark ? 0 : -1}
                   max={30}
                   value={statBlock.level ?? ''}
                   onChange={(e) => {
@@ -187,7 +188,7 @@ export default function StatBlockEditor({
               type="text"
               value={statBlock.speed}
               onChange={(e) => update({ speed: e.target.value })}
-              placeholder="30 ft., fly 60 ft."
+              placeholder={isShadowdark ? 'Near, fly double near' : '30 ft., fly 60 ft.'}
               maxLength={STAT_BLOCK_LIMITS.maxSpeedLength}
               className="input-cozy w-full text-xs"
             />
@@ -197,12 +198,12 @@ export default function StatBlockEditor({
 
       {/* ── Ability Scores ── */}
       <SectionHeader
-        title={isFantasyD20 ? 'Attribute Modifiers' : 'Ability Scores'}
+        title={usesModifiers ? 'Attribute Modifiers' : 'Ability Scores'}
         section="abilities"
         expanded={isExpanded('abilities')}
         toggle={toggleSection}
       />
-      {isExpanded('abilities') && isFantasyD20 && (
+      {isExpanded('abilities') && usesModifiers && (
         // Fantasy d20 stat blocks print modifiers ("Str +4") with no score behind
         // them, so these are entered directly rather than derived from a score.
         <div className="grid grid-cols-6 gap-1.5 pl-1">
@@ -214,10 +215,16 @@ export default function StatBlockEditor({
                 aria-label={`${ab} modifier`}
                 min={-10}
                 max={20}
-                value={fantasyD20Modifiers[ab]}
+                value={modifiers?.[ab] ?? 0}
                 onChange={(e) => {
                   const parsed = parseInt(e.target.value, 10);
-                  onChange(setAttributeModifier(statBlock, ab, Number.isFinite(parsed) ? parsed : 0));
+                  const value = Number.isFinite(parsed) ? Math.max(-10, Math.min(20, parsed)) : 0;
+                  if (isShadowdark) {
+                    const initial = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
+                    update({ attributeModifiers: { ...initial, ...modifiers, [ab]: value } });
+                  } else {
+                    onChange(setAttributeModifier(statBlock, ab, Number.isFinite(parsed) ? parsed : 0));
+                  }
                 }}
                 className={SCORE_BOX_CLASS}
               />
@@ -225,7 +232,7 @@ export default function StatBlockEditor({
           ))}
         </div>
       )}
-      {isExpanded('abilities') && !isFantasyD20 && (
+      {isExpanded('abilities') && !usesModifiers && (
         <div className="grid grid-cols-6 gap-1.5 pl-1">
           {ABILITY_KEYS.map((ab) => (
             <div key={ab} className="text-center">
@@ -249,8 +256,8 @@ export default function StatBlockEditor({
       )}
 
       {/* ── Saves & Skills ── */}
-      <SectionHeader title={model === 'printed' ? 'Skills' : 'Saves & Skills'} section="saves" expanded={isExpanded('saves')} toggle={toggleSection} />
-      {isExpanded('saves') &&
+      {!isShadowdark && <SectionHeader title={model === 'printed' ? 'Skills' : 'Saves & Skills'} section="saves" expanded={isExpanded('saves')} toggle={toggleSection} />}
+      {!isShadowdark && isExpanded('saves') &&
         (model === 'fantasyD20' ? (
           <FantasyD20ProficiencyEditor statBlock={statBlock} onChange={onChange} />
         ) : model === 'printed' ? (
@@ -287,6 +294,7 @@ export default function StatBlockEditor({
 
       {/* ── Action Sections ── */}
       {(['traits', 'actions', 'bonusActions', 'reactions', 'legendaryActions'] as const).map((field) => {
+        if (isShadowdark && field !== 'traits' && field !== 'actions') return null;
         const titles: Record<string, string> = {
           traits: 'Traits',
           actions: 'Actions',

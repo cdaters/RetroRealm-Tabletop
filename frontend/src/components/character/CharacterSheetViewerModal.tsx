@@ -6,6 +6,9 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Shield, User as UserIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useGameStore } from '@/stores/gameStore';
+import { useToast } from '@/contexts/ToastContext';
+import type { ShadowdarkStat } from '@/types/game-systems';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useTableRoll } from '@/hooks/useTableRoll';
@@ -19,6 +22,7 @@ import { gameSystemName, isSupportedOrNoSystem } from '@/constants/game-systems'
 import { FifthEditionCharacterView } from '../character-sheets/fifth-edition/FifthEditionCharacterView';
 import FantasyD20CharacterView from '../character-sheets/fantasy-d20/FantasyD20CharacterView';
 import HorrorD100CharacterView from '../character-sheets/horror-d100/HorrorD100CharacterView';
+import { ShadowdarkCharacterView } from '../character-sheets/shadowdark/ShadowdarkCharacterView';
 import { FlexibleCharacterSheetView } from '../character-sheets/flexible/FlexibleCharacterSheetView';
 import { UnsupportedSystemSheet } from '../character-sheets/UnsupportedSystemSheet';
 import { CharacterSheetErrorBoundary } from '../character-sheets/ErrorBoundary';
@@ -64,7 +68,7 @@ interface CharacterSheetViewerModalProps {
 
 export default function CharacterSheetViewerModal({
   character: initialCharacter,
-  campaignId: _campaignId,
+  campaignId,
   membership,
   campaign,
   publicName,
@@ -73,6 +77,7 @@ export default function CharacterSheetViewerModal({
   onCharacterChanged,
 }: CharacterSheetViewerModalProps) {
   const { user } = useAuth();
+  const { showToast } = useToast();
   // Optional: this modal opens both from the campaign roster, where there is a
   // websocket, and from the character gallery, where there is not. Live updates
   // and click-to-roll are a bonus in the first case rather than a requirement.
@@ -190,9 +195,22 @@ export default function CharacterSheetViewerModal({
   // Characters page has no socket, so its sheets offer no rolls.
   const rollHandler = canRoll && socket ? handleRoll : undefined;
 
-  // Offered wherever the sheet rolls and its system rolls a d20 twice for
-  // advantage: 5E, and Fantasy d20's fortune and misfortune.
-  const offersRollMode = !!rollHandler && systemSupportsAdvantage(character.gameSystem);
+  // The player can open the sheet from the roster as well as from its token.
+  // Subscribe to the matching ID so movement alone does not rerender the sheet.
+  const controllerTokenId = useGameStore((state) => {
+    if (canRoll || !socket || !user || membership?.role !== 'PLAYER' || !campaignId ||
+      character.campaignId !== campaignId || character.gameSystem !== 'SHADOWDARK') return undefined;
+    return Object.values(state.tokens).find((token) => token.visible && token.controlledBy === user.id &&
+      token.characterId === character.id)?.id;
+  });
+  const controlledCheck = controllerTokenId && socket ? async (ability: ShadowdarkStat) => {
+    rollFeedback.sent();
+    const result = await socket.rollDice({ kind: 'shadowdark-ability', tokenId: controllerTokenId,
+      characterId: character.id, ability, mode: rollMode });
+    if (result.ok) rollFeedback.made(result.id, `${ability.toUpperCase()} check`);
+    else showToast(result.error, 'error');
+  } : undefined;
+  const offersRollMode = (!!rollHandler || !!controlledCheck) && systemSupportsAdvantage(character.gameSystem);
 
   // Spending follows the same rule as rolling. The server checks it again
   // (owner or GM), so this only decides whether the control is offered.
@@ -211,6 +229,9 @@ export default function CharacterSheetViewerModal({
         return <FifthEditionCharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} onSpendHitDie={spendHitDie} />;
       case 'FANTASY_D20':
         return <FantasyD20CharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} />;
+      case 'SHADOWDARK':
+        return <ShadowdarkCharacterView character={character} onEdit={canEdit ? handleEdit : undefined}
+          onRoll={rollHandler} rollMode={rollMode} onControlledCheck={controlledCheck} />;
       case 'HORROR_D100':
         return <HorrorD100CharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} showOriginalValues={showOriginalValues} />;
       default:

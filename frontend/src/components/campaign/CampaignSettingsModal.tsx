@@ -1,3 +1,4 @@
+import ShadowdarkSourceSettings from './ShadowdarkSourceSettings';
 // ============================================
 // CampaignSettingsModal
 // GM-only slide-over panel for campaign settings
@@ -434,6 +435,7 @@ export default function CampaignSettingsModal({
           {/* ════ GENERAL TAB ════ */}
           {activeTab === 'general' && (
             <div className="space-y-5">
+              {isGmViewer && campaign?.gameSystem === 'SHADOWDARK' && <ShadowdarkSourceSettings campaignId={campaign.id} />}
               <div>
                 <label
                   htmlFor="cs-name"

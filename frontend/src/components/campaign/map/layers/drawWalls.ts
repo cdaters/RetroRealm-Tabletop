@@ -56,6 +56,7 @@ export function drawWallSegment(
       case 'wall':        ctx.strokeStyle = hexToRgba(wallColor, isHovered ? 1 : 0.9); break;
       case 'door-closed': ctx.strokeStyle = isHovered ? 'rgba(196, 181, 253, 1)' : 'rgba(167, 139, 250, 0.9)'; break;
       case 'door-open':   ctx.strokeStyle = isHovered ? 'rgba(187, 247, 208, 1)' : 'rgba(134, 239, 172, 0.9)'; break;
+      case 'door-secret': ctx.strokeStyle = 'rgba(168, 85, 247, 0.95)'; break;
       case 'door-locked': ctx.strokeStyle = isHovered ? 'rgba(252, 165, 165, 1)' : 'rgba(239, 68, 68, 0.9)'; break;
       case 'window':      ctx.strokeStyle = 'rgba(147, 197, 253, 0.9)'; break;
     }

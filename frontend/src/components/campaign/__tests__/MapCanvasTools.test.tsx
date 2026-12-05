@@ -17,7 +17,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { Profiler } from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { TokenType, type CampaignMap, type Token } from '@/types';
+import { GameSystem, TokenType, type CampaignMap, type Token } from '@/types';
 import type { LightSource, WallSegment } from '@/types/walls';
 import { mouse } from '@/test/pointer';
 
@@ -28,6 +28,7 @@ const h = vi.hoisted(() => {
     userRole: 'GM' as string,
     currentMap: null as unknown,
     playerSpiritVisible: false as boolean,
+    gameSystem: null as GameSystem | null,
   };
   const handlers = new Map<string, Set<(data: never) => void>>();
   const sent: Array<[string, unknown]> = [];
@@ -67,7 +68,7 @@ const h = vi.hoisted(() => {
 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', async () => {
-  const { useSyncExternalStore } = await import('react');
+  const { useMemo, useSyncExternalStore } = await import('react');
   const mapActions = (await import('@/test/viewedMapContext')).mapActionsFor(() => h.state.currentMap, (map) => h.set({ currentMap: map }));
   const noop = () => undefined;
   const setCurrentMap = (next: unknown) => {
@@ -77,13 +78,15 @@ vi.mock('@/contexts/CampaignContext', async () => {
   return {
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
+      const gameSystem = h.state.gameSystem;
+      const currentCampaign = useMemo(() => ({ ...campaign, gameSystem }), [gameSystem]);
       return {
         currentMap: h.state.currentMap,
         viewedMap: h.state.currentMap,
         setCurrentMap,
         ...mapActions,
         userRole: h.state.userRole,
-        campaign,
+        campaign: currentCampaign,
         updateCampaignSpiritLayer: noop,
         gmViewBothPlanes: false,
         playerSpiritVisible: h.state.playerSpiritVisible,
@@ -248,7 +251,7 @@ beforeEach(() => {
   h.updateToken.mockReset().mockResolvedValue({});
   h.addToken.mockReset().mockResolvedValue({ token: token('tok-new', 'Aria', 2, 17) });
   useGameStore.getState().setTokens([]);
-  h.set({ userRole: 'GM', currentMap: mapWith(), playerSpiritVisible: false });
+  h.set({ userRole: 'GM', currentMap: mapWith(), playerSpiritVisible: false, gameSystem: null });
 });
 
 describe('the wall draw tool', () => {
@@ -786,6 +789,60 @@ describe("the Walls panel's buttons, which do what a key or a double-click does"
 
 describe('the light tools', () => {
   const lamp: LightSource = { id: 'l1', x: 250, y: 250, brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true };
+
+  it.each([[5, 6, 12], [10, 3, 6], [2.5, 12, 24]])(
+    'places Shadowdark presets at %s ft per square',
+    (feetPerSquare, near, doubleNear) => {
+      h.set({ gameSystem: GameSystem.SHADOWDARK, currentMap: mapWith({ feetPerSquare }) });
+      render(<MapCanvas />);
+      fireEvent.click(screen.getByText('Lights'));
+      fireEvent.click(screen.getByText('Place'));
+      expect(screen.getByRole('spinbutton', { name: 'Radius (squares)' })).toHaveValue(near);
+
+      for (const [label, radius] of [['Torch', near], ['Lantern', doubleNear], ['Light spell', near]] as const) {
+        fireEvent.click(screen.getByRole('button', { name: label }));
+        click(px(260, 240));
+        expect(sentOf('light:add').slice(-1)[0]).toMatchObject({ light: { brightRadius: radius, dimRadius: radius } });
+      }
+      expect(screen.getByText(/cast at Close/)).toBeInTheDocument();
+    }
+  );
+
+  it('preserves a legacy Shadowdark light through selection, recoloring and scale changes until conversion', () => {
+    h.set({ gameSystem: GameSystem.SHADOWDARK, currentMap: mapWith({ feetPerSquare: 5, lights: [lamp] }) });
+    render(<MapCanvas />);
+    fireEvent.click(screen.getByText(/^Lights/));
+    fireEvent.click(screen.getByText('Select'));
+    click(px(250, 250));
+    expect(sentOf('light:update')).toEqual([]);
+    expect(screen.getByText('Existing two-radius light')).toBeInTheDocument();
+
+    act(() => h.set({ currentMap: mapWith({ feetPerSquare: 10, lights: [lamp] }) }));
+    expect(sentOf('light:update')).toEqual([]);
+    fireEvent.click(screen.getByTitle('Cool Blue'));
+    expect(sentOf('light:update').slice(-1)[0]).toMatchObject({
+      light: { ...lamp, color: '#66aaff' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Convert to single radius' }));
+    expect(sentOf('light:update').slice(-1)[0]).toMatchObject({
+      light: { ...lamp, color: '#66aaff', brightRadius: 8, dimRadius: 8 },
+    });
+    expect(screen.getByRole('spinbutton', { name: 'Radius (squares)' })).toHaveValue(8);
+  });
+
+  it.each([GameSystem.FIFTH_EDITION, GameSystem.FANTASY_D20, GameSystem.HORROR_D100])(
+    'keeps the existing two-radius controls and preset for %s',
+    (gameSystem) => {
+      h.set({ gameSystem, currentMap: mapWith({ feetPerSquare: 10 }) });
+      render(<MapCanvas />);
+      fireEvent.click(screen.getByText('Lights'));
+      fireEvent.click(screen.getByText('Place'));
+      expect(screen.getAllByRole('slider')).toHaveLength(2);
+      fireEvent.click(screen.getByRole('button', { name: 'Torch' }));
+      click(px(260, 240));
+      expect(sentOf('light:add').slice(-1)[0]).toMatchObject({ light: { brightRadius: 4, dimRadius: 8 } });
+    }
+  );
 
   it('places a light with the panel settings where the map is clicked', () => {
     render(<MapCanvas />);

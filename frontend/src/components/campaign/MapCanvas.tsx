@@ -1,3 +1,5 @@
+import ManagedLightControls, { type LightFocus } from './map/ManagedLightControls';
+import { isManagedLight, useManagedLightGeometry } from './map/managedLighting';
 // ============================================
 // Map Canvas Component
 // HTML Canvas-based map viewer with zoom/pan controls
@@ -12,6 +14,7 @@ import { campaignHasCharacter as campaignHasTokenCharacter, canRollTokenCharacte
 import { tokenTemporaryHp, type TemporaryHpTarget } from '@/utils/temporaryHp';
 import { useTableRoll } from '@/hooks/useTableRoll';
 import { useGameStore, useTokenList, useCurrentTurnTokenId, useMapPeekTokenId, useCharacterHp, useSelectedTokenId } from '@/stores/gameStore';
+import TabletopControls from './TabletopControls';
 import { useMapControls } from '@/hooks/useMapControls';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
@@ -125,6 +128,8 @@ import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
 import { applyViewport, clearLayer, drawSaved, effectiveDpr, resetLayer, sizeBackingStore } from './map/layerCanvas';
 import api from '@/services/api';
+import { GearLightMarkers } from './map/GearLightMarkers';
+import { GearLightPanel } from './map/GearLightPanel';
 import CharacterSheetViewerModal from '@/components/character/CharacterSheetViewerModal';
 import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import NpcRollPicker from '@/components/campaign/NpcRollPicker';
@@ -415,6 +420,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   // Character sheet viewer state
   // The sheet opened from a token's menu, with the token it was opened from.
+  const [gearFocus, setGearFocus] = useState<string>();
+  const [gearToken, setGearToken] = useState<string | null>(null);
   const [viewingSheet, setViewingSheet] = useState<{ character: Character; tokenId: string } | null>(null);
 
   // Roll picker (right-click token → Roll...). Carries the token as well as the
@@ -581,7 +588,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const cells = new Set<number>();
     if (!currentMap || !viewerRevealed) return cells;
     for (const t of tokens) {
-      if (!viewerOwn(t)) continue;
+      if (!viewerOwn(t) || t.visionEnabled === false) continue;
       const fogRow = gridYToFogRow(t.position.y, t.size.height, currentMap.height);
       const fogCol = gridXToFogCol(t.position.x, t.size.width);
       cells.add(fogCellIndex(fogCol, fogRow, { fogCols: currentMap.width }));
@@ -591,6 +598,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   // Light source state
   const [lightSources, setLightSources] = useState<LightSource[]>([]);
+  const [lightFocus, setLightFocus] = useState<LightFocus | null>(null);
+  const currentLightMap = useRef(currentMap?.id);
+  currentLightMap.current = currentMap?.id;
+  const geometryLights = useManagedLightGeometry(lightSources, tokens, currentMap, isGM, previewing ? (previewedPlane === 'spirit' ? 'spirit' : 'token') : null);
   const lightSourcesRef = useRef<LightSource[]>([]);
   useEffect(() => { lightSourcesRef.current = lightSources; }, [lightSources]);
 
@@ -660,13 +671,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   });
 
   // The light tools (map/tools/useLightTool.ts).
+  const shadowdarkLightScale = campaign?.gameSystem === GameSystem.SHADOWDARK
+    ? currentMap?.feetPerSquare ?? 5
+    : null;
   const {
     tool: lightTool,
     selectedLightId, setSelectedLightId,
     lightPlacementDefaults, setLightPlacementDefaults,
     draggingLightRef,
   } = useLightTool({
-    isGM, previewing, mapId: currentMap?.id, lightMode, setLightMode, lightSources, setLightSources, lightSourcesRef,
+    isGM, previewing, mapId: currentMap?.id, shadowdarkScale: shadowdarkLightScale, lightMode, setLightMode, lightSources, setLightSources, lightSourcesRef,
     socket, ownEdits, mapControls, rightPanActiveRef, markDirty, refuse: refuseMapEdit,
   });
 
@@ -814,6 +828,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
   /** The hold is over, by a put-down, a put-back or the token going: nothing is held or carried. */
   const endHold = useCallback(() => {
+    movementPath.current = [];
     setDraggedToken(null);
     setDragOffset(null);
     setCarrierSquare(null);
@@ -1293,6 +1308,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The table's map, which this page shows with its tokens unless the
       // GM is preparing another here; then only the table's map follows.
       if (!receiveTableMap(mapData)) return;
+      if (Array.isArray(mapData.lights)) setLightSources(mapData.lights);
       letGoIfGone(mapData.id, (tokenId) => (mapData.tokens ?? []).some((t) => t.id === tokenId));
 
       // For non-GMs: track whether this player is personally in the spirit realm.
@@ -1768,8 +1784,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * the memoized raycasts. The token layer (what to draw in preview), the
    * lighting layer and the door filter all ask this, so they cannot disagree.
    */
-  const ruleFor = useCallback((myTokens: readonly Token[], viewport: Viewport) => {
-    const enabledLights = lightSources.filter((l) => l.enabled);
+  const ruleFor = useCallback((controlled: readonly Token[], viewport: Viewport) => {
+    const myTokens = controlled.filter((token) => token.visionEnabled !== false);
+    const enabledLights = geometryLights.filter((l) => l.enabled);
     const globalIllumination = currentMap?.globalIllumination ?? true;
     const vision = visionCacheRef.current.compute(myTokens, enabledLights, wallSegments, viewport, { globalIllumination });
     const viewers: Viewer[] = myTokens.map((t, i) => ({
@@ -1795,8 +1812,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       const d = Math.hypot(dx, dy) || 1;
       return isSeen({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, [v], lits, globalIllumination, inside);
     });
-    return { vision, enabledLights, globalIllumination, canSee };
-  }, [lightSources, wallSegments, currentMap?.globalIllumination]);
+    return { myTokens, vision, enabledLights, globalIllumination, canSee };
+  }, [geometryLights, wallSegments, currentMap?.globalIllumination]);
 
   /**
    * Who is asking which doors the map offers (doorAccess.ts): the viewer's
@@ -2040,11 +2057,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         // Everything is seen until lighting says otherwise.
         let canSee: (x: number, y: number) => boolean = () => true;
         if (lightingEnabled && !renderIsGM) {
-          const myTokens = tokens.filter(viewerOwn);
-          const rule = ruleFor(myTokens, viewport);
+          const rule = ruleFor(tokens.filter(viewerOwn), viewport);
           canSee = rule.canSee;
           drawDynamicLighting(ctx, {
-            myTokens,
+            myTokens: rule.myTokens,
             enabledLights: rule.enabledLights,
             tokenVision: rule.vision.tokenVision,
             tokenSight: rule.vision.tokenSight,
@@ -2090,7 +2106,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         //    player's view, and a marker would give away every light on the map
         if (isGM) {
           drawLightIcons(ctx, {
-            lights: lightSources,
+            lights: geometryLights,
             selectedLightId,
             lightMode,
             isGM: renderIsGM,
@@ -2269,7 +2285,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         drawPings(ctx, { pings, now: Date.now(), reducedMotion: prefersReducedMotion }, viewport);
       }
     });
-  }, [currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, campaign?.gameSystem, tokens, lightSources, selectedLightId, lightMode, wallSegments, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, hoverCoords, fogMode, isGM, fogState, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, socket, fogDragCurrent, wallMarquee, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes]);
+  }, [currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, campaign?.gameSystem, tokens, geometryLights, selectedLightId, lightMode, wallSegments, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, hoverCoords, fogMode, isGM, fogState, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, socket, fogDragCurrent, wallMarquee, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes]);
 
   // ── Layer draw dispatch + dirty-flag scheduling ──────────
   // A single rAF coalesces every repaint request; only the dirty layers
@@ -2485,6 +2501,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
 
   // Throttle token move events to 60fps (~16ms)
+  const movementPath = useRef<{ x: number; y: number }[]>([]);
   const lastMoveEmitRef = useRef<number>(0);
   const MOVE_THROTTLE_MS = 16;
 
@@ -2549,6 +2566,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         x: square.x,
         y: square.y,
       };
+      if (!start && currentMap.wallsBlockMovement && userRole !== 'GM') event.path = movementPath.current;
       socket!.emitTokenMoveEnd(event);
     } else {
       console.warn('⚠️ Cannot emit token.move.end - socket not connected');
@@ -2698,6 +2716,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               x: square.x,
               y: square.y,
             };
+            if (currentMap.wallsBlockMovement && userRole !== 'GM') {
+              const path = movementPath.current;
+              const previous = path[path.length - 1];
+              // Keep a bounded list. A 65th point tells the server to refuse
+              // this overlong drag rather than silently shortening its path.
+              if (path.length < 65 && (!previous || previous.x !== square.x || previous.y !== square.y))
+                path.push({ x: square.x, y: square.y });
+            }
             socket!.emitTokenMove(event);
             lastMoveEmitRef.current = now;
           }
@@ -3383,6 +3409,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    */
   const tokenMenuView = (token: Token): TokenMenuView => ({
     role: userRole,
+    mayUseGearLights: !previewing && currentMap?.id === campaign?.currentMapId && campaign?.gameSystem === 'SHADOWDARK' &&
+      !!token.characterId && (isGM || (userRole === 'PLAYER' && campaign.status === 'ACTIVE' && token.visible && !token.obscured && token.controlledBy === user?.id)),
     mayViewSheet: campaignHasTokenCharacter(campaign, token.characterId),
     mayRoll: canRollForToken(token),
     mayGrantTemporaryHp: temporaryHpOf(token) !== null,
@@ -3391,6 +3419,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     maps: campaign?.maps ?? [],
     busy: { crossing: isMovingTokenLayer, moving: isMoveToMapLoading },
   });
+
+  const markerHolder = mapShown && !previewing && campaign?.gameSystem === 'SHADOWDARK'
+    ? drawnTokens.find(t => t.id === selectedTokenId && tokenMenuView(t).mayUseGearLights)
+      ?? drawnTokens.find(t => tokenMenuView(t).mayUseGearLights)
+    : undefined;
 
   /**
    * Turn a token one step, shown at once. Read from the store, so presses in
@@ -3589,6 +3622,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * before each runs, but for the turns, which keep it open.
    */
   const tokenMenuActions: TokenMenuActions = {
+    gearLights: token => { setGearFocus(undefined); setGearToken(token.id); },
     viewSheet: async (token) => {
       if (!token.characterId) return;
       try {
@@ -3609,6 +3643,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     rotate: (token, step) => { rotateToken(token.id, step); },
     rollCreature: (token) => setNpcRollPicker({ tokenId: token.id, at: menuPointRef.current }),
     edit: (token) => onEditToken?.(token),
+    manageLights: previewing ? undefined : (token) => {
+      if (!currentMap) return;
+      showTools();
+      setLightMode(null);
+      setLightFocus({ tokenId: token.id, mapId: currentMap.id });
+    },
     addToInitiative: (token, mapId) => socket?.emitInitiativeAdd({ tokenId: token.id, mapId }),
     duplicate: async (token) => {
       if (!campaign?.id || !currentMap?.id) return;
@@ -4262,8 +4302,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // to the previewed player's plane and visible tokens, as the server sends them.
   const noTokenNote = (currentMap?.lightingEnabled ?? false)
     && (previewing ? previewViewer?.kind === 'player' : userRole === 'PLAYER')
-    && !tokens.some(viewerOwn)
-    ? NO_TOKEN_TO_SEE_THROUGH[viewerInSpiritRealm ? 'spirit' : 'material']
+    && !tokens.some((token) => viewerOwn(token) && token.visionEnabled !== false)
+    ? (tokens.some(viewerOwn)
+      ? 'Vision is turned off for your tokens on this map.'
+      : NO_TOKEN_TO_SEE_THROUGH[viewerInSpiritRealm ? 'spirit' : 'material'])
     : null;
 
   // The square under the pointer, shown where the details card goes while
@@ -4490,6 +4532,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           On the compact layout the toolbar is one row across the map, and
           Map controls opens what that row leaves out. */}
       <div ref={topBandRef} className={compact ? COMPACT_BAND : 'absolute top-4 left-4 right-0 flex flex-wrap items-start gap-2 pointer-events-none'}>
+        {isGM && campaign && currentMap && currentMap.id === campaign.currentMapId && <TabletopControls
+          campaignId={campaign.id} mapId={currentMap.id}
+          x={Math.max(0,Math.min(1,(canvasSize.width/2-mapControls.panOffset.x)/(mapControls.zoom*currentMap.width*currentMap.gridSize)))}
+          y={Math.max(0,Math.min(1,(canvasSize.height/2-mapControls.panOffset.y)/(mapControls.zoom*currentMap.height*currentMap.gridSize)))}
+          zoom={Math.max(1,Math.min(8,mapControls.zoom/Math.min(canvasSize.width/(currentMap.width*currentMap.gridSize),canvasSize.height/(currentMap.height*currentMap.gridSize))))}
+          selected={selectedToken ? {x:(selectedToken.position.x+selectedToken.size.width/2)/currentMap.width,y:1-(selectedToken.position.y+selectedToken.size.height/2)/currentMap.height}:undefined}
+        />}
         {compact ? (
           // Across the map on a phone, with More at its far end; from a
           // small tablet up as wide as its buttons, More beside Draw.
@@ -4782,8 +4831,33 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               setSelectedLightId(null);
             }}
             lightCount={lightSources.length}
+            managedCount={lightSources.filter(isManagedLight).length}
+            openManagement={lightFocus?.mapId === currentMap.id ? lightFocus : null}
+            management={campaign && !previewing && <ManagedLightControls
+              key={currentMap.id}
+              lights={lightSources}
+              tokens={tokens}
+              defaults={lightPlacementDefaults}
+              focus={lightFocus?.mapId === currentMap.id ? lightFocus : null}
+              shadowdarkScale={shadowdarkLightScale ?? undefined}
+              onCommand={async (command) => {
+                const mapId = currentMap.id;
+                try {
+                  const { lights } = await api.manageLight(campaign.id, mapId, command);
+                  if (currentLightMap.current === mapId) setLightSources(lights);
+                } catch (err) {
+                  try {
+                    const { lights } = await api.getMapLights(campaign.id, mapId);
+                    if (currentLightMap.current === mapId) setLightSources(lights);
+                  } catch {
+                    // Keep the original refusal: it explains why the command failed.
+                  }
+                  throw err;
+                }
+              }}
+            />}
             onClearAll={() => {
-              setLightSources([]);
+              setLightSources((prev) => prev.filter(isManagedLight));
               setSelectedLightId(null);
               const socketInstance = socket?.getSocket();
               if (socketInstance && currentMap) {
@@ -4822,6 +4896,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             }}
             placementDefaults={lightPlacementDefaults}
             onDefaultsChange={setLightPlacementDefaults}
+            shadowdarkMap={shadowdarkLightScale === null ? undefined : { id: currentMap.id, feetPerSquare: shadowdarkLightScale }}
           />
           </>)}
         </GmToolPanelContainer>
@@ -5108,6 +5183,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       )}
 
       {/* Image Loading State */}
+      {markerHolder && user && campaign && currentMap && <GearLightMarkers actorId={user.id} campaign={campaign.id} map={currentMap.id}
+        token={markerHolder} height={currentMap.height} gridSize={currentMap.gridSize} zoom={mapControls.zoom}
+        pan={mapControls.panOffset} gm={isGM} fogEnabled={!!currentMap.fogEnabled} viewer={doorViewer}
+        open={id => { setGearFocus(id); setGearToken(markerHolder.id); }} />}
+
       {shownImageState === 'loading' && (
         <div className="absolute inset-0 flex items-center justify-center bg-parchment/80">
           <div className="text-center">
@@ -5311,6 +5391,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           />
         );
       })()}
+
+      {gearToken && user && campaign && currentMap && tokens.some(t => t.id === gearToken && tokenMenuView(t).mayUseGearLights) && <GearLightPanel actorId={user.id} key={gearToken + currentMap.id} tokenId={gearToken} initialSourceId={gearFocus} campaignId={campaign.id}
+        mapId={currentMap.id} gm={isGM} close={() => setGearToken(null)} />}
 
       {/* Character Sheet Viewer (opened from token context menu) */}
       {viewingSheet && campaign && (() => {

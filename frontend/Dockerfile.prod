@@ -9,7 +9,11 @@ RUN npm ci
 
 COPY . .
 
-RUN npm run build
+# These two build inputs identify the archive served by this instance.
+# The browser continues to use its own origin for all requests.
+ARG COZYVTT_SOURCE_RELEASE
+ARG COZYVTT_SOURCE_REVISION
+RUN VITE_SOURCE_RELEASE="$COZYVTT_SOURCE_RELEASE" VITE_SOURCE_REVISION="$COZYVTT_SOURCE_REVISION" npm run build
 
 # Serve via Nginx (lightweight serving of built static files). nginx's stable
 # line, the same as the proxy's in docker-compose.yml; move both together.

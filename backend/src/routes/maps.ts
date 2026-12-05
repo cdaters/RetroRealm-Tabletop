@@ -1,3 +1,12 @@
+import { loadLightClocks, wakeLightSweep } from '../services/lightClocks';
+import { canTravel, MOVEMENT_REFUSED } from '../utils/movement';
+import { detachDeletedHolder, isManagedLight, lightsForMap, managedLights, readLights, uvttLights } from '../utils/mapLights';
+import { LightCommandRefused, manageLight } from '../services/managedLights';
+import { gearLightAction, readGearLights } from '../services/gearLights';
+import { gearLightCommand } from '../validators/gearLights';
+import { emitCharacterUpdated } from '../websocket/utils';
+import { ManagedLightCommandSchema } from '../validators/managedLights';
+import { publishLightChanges } from '../websocket/managedLights';
 import { Router, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
 import fs from 'fs/promises';
@@ -11,16 +20,17 @@ import { oneCampaignArchiveAtATime, whileHoldingArchiveSlot } from '../middlewar
 import { prisma } from '../config/database';
 import {
   canActOnTokenPlane, filterMapData, filterTokensByRole, getSpiritVisibility, lightChangeReachesPlayers, lightChangeSentTo,
-  lightListChangeReachesPlayers, lightReachesPlayers, lightRemovalSentTo, lightsReplacedSentTo, lightsSentTo, MAP_SELECT_SENT_TO_EVERYONE,
+  lightListChangeReachesPlayers, lightReachesPlayers, lightRemovalSentTo, lightsReplacedSentTo, MAP_SELECT_SENT_TO_EVERYONE,
   wallChangeReachesPlayers, wallChangeSentTo, wallListChangeReachesPlayers, wallSentTo, wallsReplacedSentTo, wallsSentTo,
 } from '../utils/spirit-layer';
 import { emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
-import { inBackgroundAfter } from '../utils/backgroundWork';
+import { inBackground, inBackgroundAfter } from '../utils/backgroundWork';
 import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canControlToken, canHoldTokens, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../services/permissions';
 import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSourceSchema, LightSourcesArraySchema, LightSourceUpdateSchema, DUPLICATE_WALL_ID_MESSAGE, DUPLICATE_LIGHT_ID_MESSAGE, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from '../validators/walls';
-import { validateTokenShapes, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE } from '../validators/tokens';
+import { systemsCompatible } from '../utils/gameSystemCompatibility';
+import { CharacterLinkSchema, validateTokenShapes, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE } from '../validators/tokens';
 import { withMapsLocked, clampTokenPosition } from '../utils/mapTokens';
 import type { WallSegment, FogState, LightSource, SkippedWall, WallsAdded } from '../types/walls';
 import { parseUVTT } from '../services/uvttParser';
@@ -839,7 +849,7 @@ router.get(
         }
 
         const wallSegments = (Array.isArray(map.wallSegments) ? map.wallSegments : []) as unknown as WallSegment[];
-        const lights = (Array.isArray(map.lights) ? map.lights : []) as unknown as LightSource[];
+        const lights = uvttLights(map.lights);
 
         const uvttBuffer = buildUVTT({
           mapWidth: map.width,
@@ -937,7 +947,7 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
     // it — so on a lit map the two WebSocket paths filtered tokens by what the
     // player could see while this one, the fetch the client makes on opening a
     // map, handed over every token on it.
-    const responseMap = filterMapData(map, membership.role, spiritVisible, userId);
+    const responseMap = filterMapData(map, membership.role, spiritVisible, userId, await loadLightClocks([map]));
 
     return res.status(200).json({ map: responseMap, spiritVisible });
   } catch (error) {
@@ -959,7 +969,7 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
  */
 export const MAP_FIELDS_THAT_RESEND_THE_MAP = [
   'name', 'imageUrl', 'baseLayerUrl', 'width', 'height', 'gridSize', 'feetPerSquare', 'diagonalRule', 'spiritLayerUrl',
-  'lightingEnabled', 'globalIllumination',
+  'lightingEnabled', 'globalIllumination', 'wallsBlockMovement', 'doorReachFeet',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /** The columns everyone is sent whose change does not send the map again, each with the reason. */
@@ -1110,6 +1120,16 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       updateData.spiritLayerUrl = normalizedSpiritLayerUrl;
     }
 
+    const { wallsBlockMovement, doorReachFeet } = req.body;
+    if (wallsBlockMovement !== undefined) {
+      if (typeof wallsBlockMovement !== 'boolean') return res.status(400).json({ message: 'Choose a movement policy.' });
+      updateData.wallsBlockMovement = wallsBlockMovement;
+    }
+    if (doorReachFeet !== undefined) {
+      if (doorReachFeet !== null && (!Number.isInteger(doorReachFeet) || doorReachFeet < 0 || doorReachFeet > 100))
+        return res.status(400).json({ message: 'Enter a door reach between 0 and 100 feet.' });
+      updateData.doorReachFeet = doorReachFeet;
+    }
     if (lightingEnabled !== undefined) {
       if (typeof lightingEnabled !== 'boolean') {
         return res.status(400).json({ error: 'Validation Error', message: 'lightingEnabled must be a boolean' });
@@ -1274,6 +1294,7 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
       const [campaign] = await tx.$queryRaw<Array<{ currentMapId: string | null }>>`
         SELECT "currentMapId" FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
       if (campaign?.currentMapId === id) return false;
+      if (await tx.gearLightItem.count({ where: { mapId: id } })) throw new LightCommandRefused('Collect and stow or expend equipment lights before deleting this map.');
       await tx.map.delete({ where: { id } });
       return true;
     });
@@ -1297,6 +1318,7 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
       message: 'Map deleted successfully',
     });
   } catch (error) {
+    if (error instanceof LightCommandRefused) return res.status(error.status).json({ message: error.message });
     logger.error('Error deleting map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
@@ -1527,11 +1549,8 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       });
     }
     if (characterId) {
-      const character = await prisma.character.findUnique({
-        where: { id: characterId },
-        select: { userId: true, campaignId: true },
-      });
-      if (!character || character.campaignId !== campaignId) {
+      const character = await eligibleTokenCharacter(prisma, campaignId, characterId);
+      if (!character) {
         return res.status(400).json({
           error: 'Validation Error',
           message: 'Token characterId must name a character of this campaign',
@@ -1565,6 +1584,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       // Darkvision in squares; 0 = none. Decides what the server sends this
       // token's owner, so it is set here and by the GM, never by a player.
       sightRadius: shapes.value.sightRadius ?? 0,
+      ...(shapes.value.visionEnabled !== undefined && { visionEnabled: shapes.value.visionEnabled }),
       displayMode: displayMode,
       statBlock: shapes.value.statBlock ?? null,
       creatureTemplateId: shapes.value.creatureTemplateId ?? null,
@@ -1617,6 +1637,17 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
     });
   }
 });
+
+/** The same eligibility rule for a newly placed token and one already on a map.
+ * Membership is checked from the sheet owner's current row, since older
+ * sheets can still name a campaign their owner has left. */
+async function eligibleTokenCharacter(db: Pick<Prisma.TransactionClient, 'character'>, campaignId: string, id: string) {
+  const sheet = await db.character.findFirst({
+    where: { id, campaignId, user: { campaignMemberships: { some: { campaignId } } } },
+    select: { userId: true, gameSystem: true, campaign: { select: { gameSystem: true } } },
+  });
+  return sheet?.campaign && systemsCompatible(sheet.gameSystem, sheet.campaign.gameSystem) ? sheet : null;
+}
 
 /**
  * PUT /api/campaigns/:campaignId/maps/:id/tokens/:tokenId
@@ -1716,6 +1747,14 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       return res.status(403).json({ error: 'Forbidden', message: PAUSED_MOVE_REFUSAL });
     }
 
+    // Association is a narrow command: a stale editor cannot overwrite another
+    // GM's binding, or smuggle in a controller, HP or artwork change with it.
+    const link = updates.characterLink === undefined ? undefined : CharacterLinkSchema.safeParse(updates.characterLink);
+    if (link && !isGM) return res.status(403).json({ error: 'Forbidden', message: 'Only the GM can link a character.' });
+    if (link && (!link.success || Object.keys(updates).length !== 1)) {
+      return res.status(400).json({ error: 'Validation Error', message: 'Send only the previous and desired character link.' });
+    }
+
     // Validate layer if being updated (GM only)
     if (updates.layer !== undefined) {
       if (!isGM) {
@@ -1755,7 +1794,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size` and `sightRadius` are here because both decide what the server
       // sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'size', 'obscured'];
+      const restrictedFields = ['hp', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'visionEnabled', 'size', 'obscured'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
           return res.status(403).json({ error: 'Forbidden', message: `Only the GM can update token field: ${field}` });
@@ -1808,6 +1847,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ...(shapes.value.showHpBar !== undefined && { showHpBar: shapes.value.showHpBar }),
       ...(updates.notes !== undefined && { notes: shapes.value.notes ?? '' }),
       ...(updates.initiative !== undefined && { initiative: shapes.value.initiative ?? null }),
+      ...(shapes.value.visionEnabled !== undefined && { visionEnabled: shapes.value.visionEnabled }),
       ...(updates.sightRadius !== undefined && { sightRadius: shapes.value.sightRadius ?? 0 }),
       ...(updates.displayMode !== undefined && { displayMode: updates.displayMode }),
       // The parsed value, not the raw one: Zod drops keys the schema does not
@@ -1828,11 +1868,35 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // token, leaving it off the map's edge or its metadata written over.
     const requested = shapes.value.position;
     const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow }>> => {
-      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, width: true, height: true } });
+      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, lights: true, width: true, height: true, gridSize: true, wallsBlockMovement: true, wallSegments: true } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
       if (index === -1) return { status: 404, error: 'Not Found', message: 'Token not found on this map' };
       const current = tokens[index];
+      if (link?.success) {
+        const { from, to } = link.data;
+        const role = await tx.campaignMembership.findUnique({
+          where: { userId_campaignId: { userId, campaignId } }, select: { role: true },
+        });
+        if (role?.role !== 'GM') return { status: 403, error: 'Forbidden', message: 'Only the GM can link a character.' };
+        if (from !== to && from && managedLights(fresh.lights).some(l => l.management.inventoryItem && l.management.tokenId === tokenId)) {
+          return { status: 409, error: 'Conflict', message: 'Drop carried equipment lights before changing this link.' };
+        }
+        if ((current.characterId ?? null) !== from) {
+          return { status: 409, error: 'Conflict', message: 'The character link changed. Reopen the token and try again.' };
+        }
+        if ((current.type ?? (current.characterId ? 'player' : 'npc')) !== 'player') {
+          return { status: 400, error: 'Validation Error', message: 'Choose a player token to link a character.' };
+        }
+        if (to) {
+          if (!(await eligibleTokenCharacter(tx, campaignId, to))) {
+            return { status: 400, error: 'Validation Error', message: 'Choose an eligible character in this campaign.' };
+          }
+        }
+        changes.characterId = to;
+        // On older tokens the binding itself implied the player type.
+        changes.type = 'player';
+      }
 
       if (requested && (requested.x < 0 || requested.x >= fresh.width || requested.y < 0 || requested.y >= fresh.height)) {
         return {
@@ -1845,6 +1909,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const position = requested
         ? clampTokenPosition(requested, shapes.value.size ?? current.size ?? { width: 1, height: 1 }, fresh)
         : undefined;
+
+      if (position && !isGM && (!canControlToken(membership.role, current.controlledBy, userId) ||
+          (fresh.wallsBlockMovement && !canTravel(fresh, current, position)))) {
+        return { status: 409, error: 'Conflict', message: MOVEMENT_REFUSED };
+      }
 
       // Metadata is merged into what the token already holds, so the size
       // limit has to be checked against the result. Checking only the
@@ -1888,7 +1957,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     return res.status(200).json({
       message: 'Token updated successfully',
       token: isGM ? updatedToken : (filterTokensByRole([updatedToken], membership.role, spiritVisible, userId)[0] ?? null),
-      map: filterMapData(updatedMap, membership.role, spiritVisible, userId),
+      map: filterMapData(updatedMap, membership.role, spiritVisible, userId, await loadLightClocks([updatedMap])),
     });
   } catch (error) {
     logger.error('Error updating token', { err: error });
@@ -1931,6 +2000,9 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
       if (!target || target.campaignId !== campaignId) {
         return { refused: 'Target map not found in this campaign' };
       }
+      if (managedLights(source.lights).some(light => light.management.inventoryItem && light.management.tokenId && tokenIds.includes(light.management.tokenId))) {
+        return { refused: 'Drop carried equipment lights before moving their token to another map' };
+      }
       const sourceTokens = readTokens(source.tokens);
       const missing = tokenIds.filter((id) => !sourceTokens.some((t) => t.id === id));
       if (missing.length > 0) {
@@ -1943,15 +2015,36 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
       if (targetTokens.length > MAP_LIMITS.maxTokens) {
         return { full: targetTokens.length };
       }
+      const sourceLights = readLights(source.lights);
+      const movingLights = sourceLights.filter(isManagedLight)
+        .filter((light) => light.management.tokenId && wanted.has(light.management.tokenId))
+        .map((light) => ({
+          ...light,
+          management: { ...light.management, revision: light.management.revision + 1 },
+        }));
+      const targetLights = readLights(target.lights);
+      if (movingLights.some((light) => targetLights.some((placed) => placed.id === light.id))) {
+        return { conflict: 'The destination already contains one of these lights.' };
+      }
+      if (movingLights.length > 0 && targetLights.length + movingLights.length > MAX_LIGHT_SOURCES) {
+        return { conflict: TOO_MANY_LIGHTS_MESSAGE };
+      }
+      const movingLightIds = new Set(movingLights.map((light) => light.id));
       const updatedSource = await tx.map.update({
         where: { id: sourceId },
-        data: { tokens: toJson(sourceTokens.filter((t) => !wanted.has(t.id))) },
+        data: {
+          tokens: toJson(sourceTokens.filter((t) => !wanted.has(t.id))),
+          ...(movingLights.length ? { lights: toJson(sourceLights.filter((light) => !movingLightIds.has(light.id))) } : {}),
+        },
       });
       const updatedTarget = await tx.map.update({
         where: { id: targetMapId },
-        data: { tokens: toJson(targetTokens) },
+        data: {
+          tokens: toJson(targetTokens),
+          ...(movingLights.length ? { lights: toJson([...targetLights, ...movingLights]) } : {}),
+        },
       });
-      return { moved, updatedSource, updatedTarget };
+      return { moved, updatedSource, updatedTarget, movedLights: movingLights.length > 0 };
     });
     if ('refused' in outcome) {
       return res.status(404).json({ error: 'Not Found', message: outcome.refused });
@@ -1959,7 +2052,10 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
     if (outcome.full !== undefined) {
       return res.status(400).json({ error: 'Limit Exceeded', message: tooManyTokensMessage(outcome.full) });
     }
-    const { moved, updatedSource, updatedTarget } = outcome;
+    if (outcome.conflict !== undefined) {
+      return res.status(409).json({ error: 'Conflict', message: outcome.conflict });
+    }
+    const { moved, updatedSource, updatedTarget, movedLights } = outcome;
 
     // A combatant follows its token: the order names the map each entry's
     // token is on, and the tracker looks for it there.
@@ -1979,6 +2075,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
       const io = getSocketInstance();
       for (const map of [updatedSource, updatedTarget]) {
         if (campaign?.currentMapId === map.id) await broadcastMapData(io, campaignId, map);
+        else if (movedLights) await publishLightChanges(io, [{ id: map.id, campaignId }]);
       }
       // Any token, not only a combatant's: moving a player's spirit-layer
       // token onto or off the map the table is on moves them between
@@ -2039,8 +2136,18 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     // Removed from the list as it is under the map's lock; several deletes
     // at once used to leave only whichever wrote last.
     await withMapsLocked([mapId], async (tx) => {
-      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } });
-      return tx.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(fresh.tokens).filter((t) => t.id !== tokenId)) } });
+      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId } });
+      const carried = managedLights(fresh.lights).filter((light) => light.management.tokenId === tokenId);
+      if (carried.some(light => light.management.inventoryItem)) throw new LightCommandRefused('Drop carried equipment lights before removing the token.');
+      const clockIds = carried.flatMap((light) => light.management.fuel?.clockId ?? []);
+      if (clockIds.length) await tx.lightClock.deleteMany({ where: { id: { in: clockIds }, campaignId, shared: false } });
+      return tx.map.update({
+        where: { id: mapId },
+        data: {
+          tokens: toJson(readTokens(fresh.tokens).filter((t) => t.id !== tokenId)),
+          ...(carried.length ? { lights: toJson(detachDeletedHolder(fresh, tokenId)) } : {}),
+        },
+      });
     });
     resendSoonIfCurrent(campaignId, mapId);
 
@@ -2057,6 +2164,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
       message: 'Token removed successfully',
     });
   } catch (error) {
+    if (error instanceof LightCommandRefused) return res.status(error.status).json({ message: error.message });
     logger.error('Error removing token', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
@@ -2415,13 +2523,84 @@ router.patch('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, re
 router.get('/:id/lights', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id } = req.params;
-    const map = await findMapInCampaign(campaignId, id, res, req.campaignMembership!.role);
+    const role = req.campaignMembership!.role;
+    const map = await findMapInCampaign(campaignId, id, res, role);
     if (!map) return;
-    // A light that is off goes to the GM alone.
-    return res.status(200).json({ lights: lightsSentTo(req.campaignMembership!.role, map.lights) });
+    const spiritVisible = role !== 'GM' && managedLights(map.lights).length > 0
+      ? await getSpiritVisibility(campaignId, req.session.userId!)
+      : false;
+    const lights = lightsForMap(map, await loadLightClocks([map]), role === 'GM', spiritVisible, Date.now());
+    return res.status(200).json({ lights });
   } catch (error) {
-    logger.error('Error fetching light sources:', error);
+    logger.error('Error fetching light sources', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch light sources' });
+  }
+});
+
+/** Scoped equipment commands always recheck control on the active map. */
+router.get('/:id/gear-lights/:tokenId', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    return res.json(await readGearLights(req.params.campaignId, req.params.id, req.session.userId!, req.params.tokenId));
+  } catch (error) {
+    if (error instanceof LightCommandRefused) return res.status(error.status).json({ message: error.message });
+    logger.error('Error reading equipment lights', { err: error });
+    return res.status(500).json({ message: 'Unable to load equipment lights.' });
+  }
+});
+
+router.post('/:id/gear-lights', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = gearLightCommand.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ message: 'Invalid equipment light command.' });
+  const { campaignId, id } = req.params;
+  try {
+    const result = await gearLightAction(campaignId, id, req.session.userId!, parsed.data);
+    if (parsed.data.action === 'light' || parsed.data.action === 'relight') wakeLightSweep();
+    inBackground('equipment light and inventory updates', async () => {
+      await publishLightChanges(getSocketInstance(), [{ id, campaignId }], result.changedClocks);
+      for (const characterId of result.characterIds) {
+        const character = await prisma.character.findFirst({ where: { id: characterId, campaignId,
+          user: { campaignMemberships: { some: { campaignId } } } } });
+        if (character) await emitCharacterUpdated(campaignId, character, { characterId, tokensChanged: false });
+      }
+    });
+    return res.json({ lightId: result.lightId });
+  } catch (error) {
+    if (error instanceof LightCommandRefused) return res.status(error.status).json({ message: error.message });
+    logger.error('Error changing equipment light', { err: error });
+    return res.status(500).json({ message: 'Unable to change equipment light.' });
+  }
+});
+
+router.put('/:id/gear-light-policy', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  const { campaignId, id } = req.params;
+  if (typeof req.body?.independent !== 'boolean') return res.status(400).json({ message: 'Choose a clock policy.' });
+  const changed = await prisma.campaign.updateMany({ where: { id: campaignId, currentMapId: id, gameSystem: 'SHADOWDARK',
+    memberships: { some: { userId: req.session.userId!, role: 'GM' } } }, data: { independentGearLights: req.body.independent } });
+  return changed.count ? res.status(204).end() : res.status(409).json({ message: 'Review the current campaign and map.' });
+});
+
+/** Run one authoritative light management command. */
+router.post('/:id/lights/manage', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = ManagedLightCommandSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid light command.' });
+  }
+  const { campaignId, id } = req.params;
+  try {
+    const { lightId, changedClocks } = await manageLight(campaignId, id, parsed.data);
+    if (parsed.data.action === 'ignite' || parsed.data.action === 'resume') wakeLightSweep();
+    inBackground('managed lights sent to the table', async () => {
+      await publishLightChanges(getSocketInstance(), [{ id, campaignId }], changedClocks);
+    });
+    const map = await prisma.map.findFirst({ where: { id, campaignId } });
+    const lights = map ? lightsForMap(map, await loadLightClocks([map]), true, false, Date.now()) : [];
+    return res.status(200).json({ lightId, lights });
+  } catch (error) {
+    if (error instanceof LightCommandRefused) {
+      return res.status(error.status).json({ error: 'Light command refused', message: error.message });
+    }
+    logger.error('Failed to manage map light', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to manage map light.' });
   }
 });
 
@@ -2444,17 +2623,27 @@ router.put('/:id/lights', campaignGM, async (req: AuthenticatedRequest, res: Res
     const outcome = await withMapsLocked([id], async (tx): Promise<LockedEdit<unknown>> => {
       const fresh = await tx.map.findUnique({ where: { id }, select: { ...GEOMETRY, lights: true } });
       if (!fresh) return MAP_GONE;
+      if (next.length + managedLights(fresh.lights).length > MAX_LIGHT_SOURCES) {
+        return { status: 400, error: 'Limit Exceeded', message: TOO_MANY_LIGHTS_MESSAGE };
+      }
+      if (next.some((light) => managedLights(fresh.lights).some((managed) => managed.id === light.id))) {
+        return { status: 409, error: 'Conflict', message: DUPLICATE_LIGHT_ID_MESSAGE };
+      }
       if (lightOutsideMap(next, fresh, fresh.lights)) {
         return { status: 400, error: 'Validation Error', message: LIGHT_OUTSIDE_MAP_MESSAGE };
       }
-      await tx.map.update({ where: { id }, data: { lights: toJson(next) } });
+      await tx.map.update({ where: { id }, data: { lights: toJson([...next, ...managedLights(fresh.lights)]) } });
       return { done: fresh.lights };
     });
     if (!('done' in outcome)) return sendRefusal(res, outcome);
 
     // A player whose lights that are on are as they were is told nothing.
     const before = outcome.done;
-    await tellMapReadersAs(campaignId, id, 'lights:replaced', (role) => lightsReplacedSentTo(role, id, before, next));
+    if (managedLights(before).length) {
+      inBackground('light replacement sent to the table', async () => publishLightChanges(getSocketInstance(), [{ id, campaignId }]));
+    } else {
+      await tellMapReadersAs(campaignId, id, 'lights:replaced', (role) => lightsReplacedSentTo(role, id, before, next));
+    }
     if (lightListChangeReachesPlayers(before, next)) resendSightAfterChange(getSocketInstance(), campaignId, id);
     return res.status(200).json({ lights: next });
   } catch (error) {
@@ -2541,6 +2730,9 @@ router.patch('/:id/lights/:lightId', campaignGM, async (req: AuthenticatedReques
         return { status: 404, error: 'Not Found', message: 'Light source not found' };
       }
 
+      if (isManagedLight(existing[idx])) {
+        return { status: 409, error: 'Conflict', message: 'Use the light manager for this source.' };
+      }
       const merged = { ...existing[idx], ...patch };
       // The radii are checked against each other as they will be stored, not
       // as the patch sends them: a dim radius alone, under the stored bright
@@ -2590,6 +2782,9 @@ router.delete('/:id/lights/:lightId', campaignGM, async (req: AuthenticatedReque
       const removed = existing.find((l) => l.id === lightId);
       if (!removed) {
         return { status: 404, error: 'Not Found', message: 'Light source not found' };
+      }
+      if (isManagedLight(removed)) {
+        return { status: 409, error: 'Conflict', message: 'Use the light manager for this source.' };
       }
       await tx.map.update({ where: { id }, data: { lights: toJson(existing.filter((l) => l.id !== lightId)) } });
       return { done: removed };

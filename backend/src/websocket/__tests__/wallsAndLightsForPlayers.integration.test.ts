@@ -142,6 +142,61 @@ describe('opening a map', () => {
     expect((await playerAgent.get(`/api/campaigns/${campaignId}/maps/${mapId}/walls`)).body.segments).toEqual([asClosed, PLAIN]);
     expect((await playerAgent.get(`/api/campaigns/${campaignId}/maps/${mapId}/lights`)).body.lights).toEqual([LIT]);
   });
+
+  it('shows a visible creature going down and reviving while keeping its HP private', async () => {
+    const mapId = await newMap();
+    const mapUrl = `/api/campaigns/${campaignId}/maps/${mapId}`;
+    const creature = {
+      id: randomUUID(), name: 'Guard', imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 },
+      layer: 'token', visible: true, rotation: 0, conditions: [], metadata: {}, type: 'npc', showHpBar: false,
+      hp: { current: 4, max: 12, temp: 0 },
+    };
+    const veiled = {
+      ...creature, id: randomUUID(), name: 'Disguised creature', position: { x: 2, y: 1 },
+      obscured: true, hp: { ...creature.hp, current: 0 },
+    };
+    const hidden = { ...veiled, id: randomUUID(), visible: false, position: { x: 3, y: 1 } };
+    const prop = { ...creature, id: randomUUID(), type: 'object', hp: null, position: { x: 4, y: 1 } };
+    await prisma.map.update({
+      where: { id: mapId }, data: { tokens: toJson([creature, veiled, hidden, prop]) },
+    });
+
+    type ProjectedToken = { id: string; downed?: boolean };
+    async function readMapTokens() {
+      const response = await playerAgent.get(mapUrl);
+      expect(response.status).toBe(200);
+      return response.body.map.tokens as ProjectedToken[];
+    }
+    const initial = await readMapTokens();
+    expect(initial.find((token) => token.id === creature.id)).not.toHaveProperty('downed');
+    expect(initial.find((token) => token.id === veiled.id)).toMatchObject({ downed: true, name: '', hp: null });
+    expect(initial.some((token) => token.id === hidden.id)).toBe(false);
+    expect(initial.find((token) => token.id === prop.id)).not.toHaveProperty('downed');
+
+    let player = await server.connectAndAuth(playerCookie, campaignId);
+    try {
+      async function changeHp(current: number) {
+        const changed = waitForEvent<{ mapData: { tokens: ProjectedToken[] } }>(player, 'map.changed');
+        const response = await gmAgent.put(`${mapUrl}/tokens/${creature.id}`).send({ hp: { ...creature.hp, current } });
+        expect(response.status).toBe(200);
+        const tokens = (await changed).mapData.tokens;
+        expect(tokens.some((token) => token.id === hidden.id)).toBe(false);
+        const sent = tokens.find((token) => token.id === creature.id);
+        expect(sent).toBeDefined();
+        expect(sent).not.toHaveProperty('hp');
+        return sent;
+      }
+      expect(await changeHp(0)).toHaveProperty('downed', true);
+
+      player.disconnect();
+      player = await server.connectAndAuth(playerCookie, campaignId);
+      expect((await readMapTokens()).find((token) => token.id === creature.id)).toHaveProperty('downed', true);
+      expect(await changeHp(3)).not.toHaveProperty('downed');
+      expect((await readMapTokens()).find((token) => token.id === creature.id)).not.toHaveProperty('downed');
+    } finally {
+      player.disconnect();
+    }
+  });
 });
 
 describe('a live edit', () => {

@@ -1,3 +1,9 @@
+import { canTravel, canTravelPath, MOVEMENT_REFUSED } from '../../utils/movement';
+import { loadLightClocks } from '../../services/lightClocks';
+import type { LightClockSnapshot } from '../../types/walls';
+import { managedLights } from '../../utils/mapLights';
+import { lightsForPlayerSight } from '../../utils/spirit-layer';
+import { publishLightChanges } from '../managedLights';
 // ============================================
 // Token movement handlers
 // token.move.start / token.move (throttled) / token.move.end
@@ -14,7 +20,7 @@ import {
 import type { Map as MapRow } from '@prisma/client';
 import type { WallSegment } from '../../types/walls';
 import logger from '../../utils/logger';
-import { Token, tokenMoveLimiter, limiterKey, withinCeiling } from '../shared';
+import { broadcastMapData, Token, tokenMoveLimiter, limiterKey, withinCeiling } from '../shared';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { withMapsLocked, clampTokenPosition } from '../../utils/mapTokens';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../../services/permissions';
@@ -118,9 +124,10 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       .filter((a) => a.role !== 'GM' && a.userId)
       .map((a) => a.userId as string);
     const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
+    const clocks = await loadLightClocks([map]);
     for (const s of stillInCampaign(members, campaignId)) {
       if (s.id === socket.id) continue;
-      const recipient = frameRecipient(s as unknown as AuthenticatedSocket, map, tokens, tokenId, spiritVisibility);
+      const recipient = frameRecipient(s as unknown as AuthenticatedSocket, map, tokens, tokenId, spiritVisibility, clocks);
       if (!recipient) continue;
       audience.recipients.set(s.id, recipient);
       if (recipient.sees(token)) audience.holding.add(s.id);
@@ -140,7 +147,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     map: MapRow & { campaign: { currentMapId: string | null } },
     tokens: Token[],
     tokenId: string,
-    spiritVisibility: Map<string, boolean>
+    spiritVisibility: Map<string, boolean>,
+    clocks: ReadonlyMap<string, LightClockSnapshot>
   ): FrameRecipient | null {
     if (!canReadMap(member.role, map.id, map.campaign.currentMapId)) return null;
     if (member.role === 'GM') return { sees: () => true, shown: (t) => t };
@@ -152,7 +160,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     if (!map.lightingEnabled) return { sees: () => true, shown };
     const sight = playerSightOnLitMap(
       forRole, viewer, map.wallSegments as unknown as WallSegment[],
-      map.width, map.height, map.gridSize, map.lights, map.globalIllumination
+      map.width, map.height, map.gridSize,
+      lightsForPlayerSight(map, clocks, spiritVisibility.get(member.userId) ?? false), map.globalIllumination
     );
     return { sees: (t) => sight.seesToken(t), shown };
   }
@@ -293,12 +302,13 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .filter((a) => a.role !== 'GM' && a.userId)
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
+        const clocks = await loadLightClocks([map]);
         const back = { tokenId, mapId: drag.mapId, x: token.position.x, y: token.position.y, movedBy: null };
         for (const s of told) {
           // A map the table has left since is the GM's again: nothing of it,
           // the token going included, goes to anyone else.
           if (!canReadMap((s as unknown as AuthenticatedSocket).role, map.id, map.campaign.currentMapId)) continue;
-          const recipient = frameRecipient(s as unknown as AuthenticatedSocket, map, tokens, tokenId, spiritVisibility);
+          const recipient = frameRecipient(s as unknown as AuthenticatedSocket, map, tokens, tokenId, spiritVisibility, clocks);
           const holds = audience.holding.has(s.id);
           if (recipient?.sees(token)) {
             if (!holds) s.emit('token:appeared', { token: recipient.shown(token), mapId: drag.mapId });
@@ -433,7 +443,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       // instead of two is the meaningful per-frame win).
       const map = await prisma.map.findUnique({
         where: { id: mapId },
-        select: { width: true, height: true, campaignId: true, tokens: true, campaign: { select: { status: true, currentMapId: true } } },
+        select: { width: true, height: true, gridSize: true, wallsBlockMovement: true, campaignId: true, tokens: true, campaign: { select: { status: true, currentMapId: true } } },
       });
 
       if (!map || map.campaignId !== socket.campaignId || !canReadMap(socket.role, mapId, map.campaign.currentMapId)) {
@@ -480,6 +490,11 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       // draws the token where it is being carried but leaves where it
       // stands, which decides sight and explored memory, until the drop, so
       // carrying a player's token about reveals nothing on the way.
+      if (socket.role !== 'GM' && map.wallsBlockMovement) {
+        // Unrestricted maps never load a potentially large wall list per drag frame.
+        const geometry = await prisma.map.findUnique({ where: { id: mapId }, select: { wallSegments: true } });
+        if (!geometry || !canTravel({ ...map, ...geometry }, movingToken, { x, y })) return;
+      }
       await emitDragFrame(movingToken, mapId, map.campaign.currentMapId, x, y);
     } catch (error) {
       logger.error('token.move failed', { err: error });
@@ -494,7 +509,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
    * TOKEN.MOVE.END - User finishes dragging (final position)
    * Updates database and broadcasts to campaign
    */
-  socket.on('token.move.end', async (data: { tokenId: unknown; mapId: unknown; x: number; y: number }) => {
+  socket.on('token.move.end', async (data: { tokenId: unknown; mapId: unknown; x: number; y: number; path?: unknown }) => {
     let done: (() => void) | undefined;
     try {
       if (!socket.campaignId) {
@@ -572,9 +587,10 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .filter((a) => a.role !== 'GM' && a.userId)
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
+        const clocks = await loadLightClocks([map]);
         const back = { tokenId, mapId, x: token.position.x, y: token.position.y, movedBy: null };
         for (const s of told) {
-          const recipient = frameRecipient(s as unknown as AuthenticatedSocket, map, tokensArray, tokenId, spiritVisibility);
+          const recipient = frameRecipient(s as unknown as AuthenticatedSocket, map, tokensArray, tokenId, spiritVisibility, clocks);
           const holds = s.id === socket.id || audience === null || audience.holding.has(s.id);
           if (recipient && recipient.sees(token)) {
             if (!holds) s.emit('token:appeared', { token: recipient.shown(token), mapId });
@@ -623,7 +639,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         const fresh = await tx.map.findUniqueOrThrow({
           where: { id: mapId },
           select: {
-            tokens: true, width: true, height: true, gridSize: true,
+            tokens: true, width: true, height: true, gridSize: true, wallsBlockMovement: true,
             lightingEnabled: true, wallSegments: true, lights: true, globalIllumination: true,
             campaign: { select: { currentMapId: true } },
           },
@@ -633,6 +649,10 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         const index = tokens.findIndex((t) => t.id === tokenId);
         if (index === -1) return { refused: 'Token not found' };
         const position = clampTokenPosition({ x: dropX, y: dropY }, tokens[index].size ?? { width: 1, height: 1 }, fresh);
+        if (socket.role !== 'GM' && (!canControlToken(socket.role, tokens[index].controlledBy, socket.userId) ||
+            (fresh.wallsBlockMovement && !canTravelPath(fresh, tokens[index], position, data.path)))) {
+          return { refused: MOVEMENT_REFUSED };
+        }
         tokens[index] = { ...tokens[index], position };
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
         return { written: tokens[index], stored: { ...fresh, tokens } };
@@ -641,6 +661,11 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         // TODO(play): a drop refused here for its bounds (the GM shrank the map during the drag) is put back
         // on no screen, so the mover and those the frames reached keep the token where it was carried. Put it
         // back as the refusals above do, judged from the map as read under the lock.
+        if (dropped.refused === MOVEMENT_REFUSED) {
+          // Refresh the authorized map after refusal. A cached drag origin may now be hidden.
+          const current = await prisma.map.findUnique({ where: { id: mapId } });
+          if (current && current.campaignId === campaignId) await broadcastMapData(io, campaignId, current);
+        }
         socket.emit('error', { message: dropped.refused });
         return;
       }
@@ -661,6 +686,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .filter((a) => a.role !== 'GM' && a.userId)
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(socket.campaignId, playerIds);
+        const clocks = await loadLightClocks([{ ...stored, campaignId }]);
         for (const s of stillInCampaign(members, socket.campaignId)) {
           const authedSocket = s as unknown as AuthenticatedSocket;
           if (authedSocket.role === 'GM') {
@@ -685,7 +711,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             stored.height,
             stored.gridSize,
             true,
-            stored.lights,
+            lightsForPlayerSight(stored, clocks, spiritVisibility.get(authedSocket.userId) ?? false),
             stored.globalIllumination
           );
           const visibleById = new Map(visible.map((t) => [t.id, t]));
@@ -727,6 +753,9 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         );
       }
 
+      if (managedLights(stored.lights).some((light) => light.management.tokenId === tokenId)) {
+        inBackground('a carried light moved', () => publishLightChanges(io, [{ id: mapId, campaignId }]));
+      }
       logger.debug('token.move.end', { tokenId, x, y, userId: socket.userId });
     } catch (error) {
       logger.error('token.move.end failed', { err: error });

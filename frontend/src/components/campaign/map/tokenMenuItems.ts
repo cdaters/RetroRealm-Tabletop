@@ -15,6 +15,7 @@ import { ROTATION_STEP } from '@/utils/tokenRotation';
 
 /** What the menu's items do, each given the token the menu is open on. */
 export interface TokenMenuActions {
+  gearLights?: (token: Token) => void;
   viewSheet: (token: Token) => void;
   /** Rolls from the token's character's sheet. */
   rollCharacter: (token: Token) => void;
@@ -25,6 +26,7 @@ export interface TokenMenuActions {
   /** The GM's rolls for a creature with no character. */
   rollCreature: (token: Token) => void;
   edit: (token: Token) => void;
+  manageLights?: (token: Token) => void;
   addToInitiative: (token: Token, mapId: string) => void;
   duplicate: (token: Token) => void;
   saveAsTemplate: (token: Token) => void;
@@ -45,6 +47,7 @@ export interface TokenMenuView {
    * read (utils/tokenCharacter). A token keeps its character after the
    * character leaves, and then offers no sheet.
    */
+  mayUseGearLights?: boolean;
   mayViewSheet: boolean;
   /** The viewer may roll from the token's character's sheet (utils/tokenCharacter). */
   mayRoll: boolean;
@@ -88,6 +91,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   // The character's sheet and rolls, by the same rules as the initiative
   // tracker's menu.
   if (token.characterId) {
+    if (ctx.mayUseGearLights && act.gearLights) items.push(command('gear-lights', 'Equipment lights', () => act.gearLights?.(token)));
     if (ctx.mayViewSheet) items.push(command('view-sheet', 'View Character Sheet', () => act.viewSheet(token)));
     if (ctx.mayRoll) items.push(command('roll', 'Roll...', () => act.rollCharacter(token)));
     if (ctx.mayGrantTemporaryHp) items.push(command('temporary-hp', 'Temporary HP...', () => act.grantTemporaryHp(token)));
@@ -126,6 +130,8 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   items.push(command('edit', 'Edit Token', () => act.edit(token), { tone: 'brand', strong: true }));
 
   const { mapId } = ctx;
+  const manageLights = act.manageLights;
+  if (mapId && manageLights) items.push(command('manage-lights', 'Manage Light Sources', () => manageLights(token)));
   if (mapId) items.push(command('add-to-initiative', 'Add to Initiative', () => act.addToInitiative(token, mapId), { tone: 'accent' }));
 
   items.push(

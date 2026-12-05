@@ -202,6 +202,23 @@ describe('character token image sync', () => {
     });
   });
 
+  it('keeps a distinct per-token portrait on a linked character', async () => {
+    const tokens = await tokensOf(mapAId);
+    const custom = '/api/assets/tokens/00000000-0000-4000-8000-00000000abcd';
+    await prisma.map.update({ where: { id: mapAId }, data: { tokens: tokens.map(t => ({ ...t, imageUrl: custom })) } });
+    await playerAgent.put(`/api/characters/${characterId}`).send({ tokenImageUrl: NEW_IMAGE }).expect(200);
+    expect((await tokensOf(mapAId))[0].imageUrl).toBe(custom);
+    expect((await tokensOf(mapBId))[0].imageUrl).toBe(NEW_IMAGE);
+  });
+
+  it('keeps following tokens on the final sheet portrait after overlapping saves', async () => {
+    const alternate = '/api/assets/tokens/00000000-0000-4000-8000-00000000999a';
+    await Promise.all([NEW_IMAGE, alternate].map(tokenImageUrl =>
+      playerAgent.put(`/api/characters/${characterId}`).send({ tokenImageUrl }).expect(200)));
+    const latest = await prisma.character.findUniqueOrThrow({ where: { id: characterId } });
+    for (const mapId of [mapAId, mapBId]) expect((await tokensOf(mapId))[0].imageUrl).toBe(latest.tokenImageUrl);
+  });
+
   // The case the token route's own permissions would have blocked.
   it('a player changing their own character updates its tokens', async () => {
     const res = await playerAgent

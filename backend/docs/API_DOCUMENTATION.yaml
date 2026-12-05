@@ -67,6 +67,15 @@ info:
     - **Platform roles**: `ADMIN` (full system access), `USER` (campaign access)
     - **Campaign roles**: `GM` (the game master, with full campaign control), `PLAYER` (limited interaction), `SPECTATOR` (watches, chats and pings; keeps their own notes and dice macros; cannot roll dice or initiative, move or edit tokens, or edit a character)
 
+    ## Dedicated tabletop display
+    A campaign GM can pair or rotate a screen with POST /api/campaigns/{campaignId}/tabletop/pair
+    and revoke it with DELETE on the same path. The returned key is a read-only bearer credential
+    for GET /api/campaigns/{campaignId}/tabletop/view. Requests may supply the last terrain key
+    in the terrain query parameter to omit unchanged raster data. The screen cannot create an
+    application session or use this credential on any other route. The GM can present a camera
+    with PUT /api/campaigns/{campaignId}/tabletop/camera, supplying the current mapId, normalized
+    x and y coordinates, a zoom between 1 and 8, and a boolean follow flag.
+
     ## Values older versions used
     Version 1.7.0 renamed the game systems to `FIFTH_EDITION`, `FANTASY_D20`
     and `HORROR_D100`, and the game master's campaign role, chat message type,
@@ -2415,7 +2424,7 @@ paths:
                   description: Optional, stored as an empty string when omitted. Null is refused here, although the update route accepts it.
                 gameSystem:
                   type: string
-                  enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+                  enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
                   nullable: true
                   description: Optional game system for the campaign
       responses:
@@ -2510,6 +2519,8 @@ paths:
                                 lightingEnabled: { type: boolean }
                                 fogEnabled: { type: boolean }
                                 globalIllumination: { type: boolean }
+                                wallsBlockMovement: { type: boolean, default: false }
+                                doorReachFeet: { type: integer, nullable: true, minimum: 0, maximum: 100 }
                                 explorationEnabled: { type: boolean }
                                 createdAt: { type: string, format: date-time }
                                 updatedAt: { type: string, format: date-time }
@@ -2598,7 +2609,7 @@ paths:
                     in the request is stored.
                 gameSystem:
                   type: string
-                  enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+                  enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
                   nullable: true
                   description: Game system for the campaign (warning logged if characters exist)
                 vibeSettings:
@@ -2711,6 +2722,91 @@ paths:
                     type: string
         '403':
           $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/tabletop/pair:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [Campaigns]
+      summary: Pair or replace the campaign display (GM)
+      responses:
+        "200": {description: "A private one-time pairing link credential in the key field"}
+        "403": {description: "Requires campaign GM"}
+    delete:
+      tags: [Campaigns]
+      summary: Revoke the paired display (GM)
+      responses:
+        "204": {description: "Pairing revoked"}
+        "403": {description: "Requires campaign GM"}
+
+  /api/campaigns/{campaignId}/tabletop/camera:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      tags: [Campaigns]
+      summary: Present a view of the current map (GM)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [mapId, x, y, zoom, follow], properties: {mapId: {type: string, format: uuid}, x: {type: number}, y: {type: number}, zoom: {type: number}, follow: {type: boolean}}}
+      responses:
+        "204": {description: "Camera updated"}
+        "400": {description: "Invalid camera"}
+        "409": {description: "The display or current map changed"}
+
+  /api/campaigns/{campaignId}/tabletop/view:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Campaigns]
+      summary: Read a server-filtered party scene with the paired display credential
+      security: [{tabletopKey: []}]
+      parameters:
+        - {name: terrain, in: query, schema: {type: string}, description: Last terrain key received by this display}
+      responses:
+        "200": {description: "Filtered scene, camera and server time"}
+        "401": {description: "Missing, invalid or revoked display credential"}
+        "409": {description: "Scene changed during rendering"}
+
+  /api/campaigns/{campaignId}/character-handoffs:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Campaigns]
+      summary: List offers for the signed-in campaign recipient
+      responses:
+        "200": {description: "Pending offers with IDs and character names"}
+    post:
+      tags: [Campaigns]
+      summary: Offer a character to a different campaign player (GM)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [characterId, toUserId], properties: {characterId: {type: string, format: uuid}, toUserId: {type: string, format: uuid}}}
+      responses:
+        "201": {description: "Offer ID"}
+        "400": {description: "Invalid request"}
+        "409": {description: "Recipient or character unavailable"}
+
+  /api/campaigns/{campaignId}/character-handoffs/{id}/answer:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [Campaigns]
+      summary: Accept or decline a pending character handoff
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [accept], properties: {accept: {type: boolean}}}
+      responses:
+        "204": {description: "Decision recorded"}
+        "400": {description: "Invalid decision"}
+        "404": {description: "Offer unavailable"}
+        "409": {description: "Character, membership or ownership changed"}
 
   /api/campaigns/{campaignId}/characters:
     get:
@@ -5053,6 +5149,26 @@ paths:
   # CHARACTERS
   # ============================================
 
+  /api/characters/shadowdark-builder:
+    get:
+      tags: [Characters]
+      summary: Read enabled sources for a character or template draft
+      operationId: getShadowdarkBuilder
+      security:
+        - cookieAuth: []
+      parameters:
+        - { in: query, name: campaignId, schema: { type: string, format: uuid } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0 } }
+        - { in: query, name: id, schema: { type: string } }
+        - { in: query, name: revision, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: A page of up to 32 enabled choices, or one selected snapshot. Omit campaignId for personal and template work.
+        '404':
+          description: Campaign source choices unavailable to this member
+        '409':
+          description: The selected source version is unavailable
+
   /api/characters:
     get:
       tags:
@@ -5085,7 +5201,7 @@ paths:
                         campaignId: { type: string, format: uuid, nullable: true }
                         gameSystem:
                           type: string
-                          enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+                          enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
                           nullable: true
                           description: A row that held the value of an unreleased game system before 1.7.0 has none since that version's migration.
                         name: { type: string }
@@ -5172,7 +5288,7 @@ paths:
                   maxLength: 200
                 gameSystem:
                   type: string
-                  enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+                  enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
                   nullable: true
                   description: Optional game system (auto-inherited from campaign if campaignId provided)
                 campaignId:
@@ -5245,6 +5361,151 @@ paths:
             No campaign the caller is a member of has the id given in
             `campaignId` (`Campaign not found`): one that exists and one that
             does not are answered alike. Nothing is created.
+
+  /api/admin/shadowdark-library:
+    get:
+      summary: List installed Shadowdark pack summaries
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: List installed Shadowdark pack summaries
+        '403':
+          description: Role required
+
+  /api/admin/shadowdark-library/import:
+    post:
+      summary: Preview or confirm a local pack installation
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "required": ["revision", "pack", "confirm"], "properties": {"revision": {"type": "string"}, "pack": {"type": "object"}, "confirm": {"type": "boolean"}}}
+      responses:
+        '200':
+          description: Preview or confirm a local pack installation
+        '403':
+          description: Role required
+        '409':
+          description: Stale revision or conflicting update
+        '400':
+          description: Invalid candidate or selection
+
+  /api/admin/shadowdark-library/policy:
+    put:
+      summary: Confirm browser sharing and personal availability
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "required": ["revision", "id", "personal", "shareable"], "properties": {"revision": {"type": "string"}, "id": {"type": "string"}, "personal": {"type": "boolean"}, "shareable": {"type": "boolean"}}}
+      responses:
+        '204':
+          description: Confirm browser sharing and personal availability
+        '403':
+          description: Role required
+        '409':
+          description: Stale revision or conflicting update
+        '400':
+          description: Invalid candidate or selection
+
+  /api/campaigns/{campaignId}/shadowdark-sources:
+    get:
+      summary: List administrator-approved sources for the campaign GM
+      security:
+        - cookieAuth: []
+      parameters:
+        - { name: campaignId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: List administrator-approved sources for the campaign GM
+        '403':
+          description: Role required
+    put:
+      summary: Confirm sources enabled for a Shadowdark campaign
+      security:
+        - cookieAuth: []
+      parameters:
+        - { name: campaignId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type": "object", "required": ["revision", "sources"], "properties": {"revision": {"type": "string"}, "sources": {"type": "array", "items": {"type": "string"}}}}
+      responses:
+        '204':
+          description: Confirm sources enabled for a Shadowdark campaign
+        '403':
+          description: Role required
+        '409':
+          description: Stale revision or conflicting update
+        '400':
+          description: Invalid candidate or selection
+
+  /api/campaigns/{campaignId}/creatures/shadowdark-import:
+    post:
+      summary: Import missing native creature templates from one approved and enabled pack
+      security:
+        - cookieAuth: []
+      parameters:
+        - { name: campaignId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [id, revision], properties: { id: { type: string }, revision: { type: string } } }
+      responses:
+        '200':
+          description: Counts of newly added and already imported creatures
+        '403':
+          description: Campaign GM required
+        '404':
+          description: This campaign cannot use that source
+        '409':
+          description: Source configuration changed
+
+  /api/characters/{id}/shadowdark-content:
+    get:
+      summary: Search the Shadowdark catalog for an editable character
+      description: Lists up to 24 approved definitions for the saved character. Includes availability for its recorded snapshots. Browser selections are checked again when saved.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 120
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [ancestry, class, casting-profile, resource, equipment, background, alignment, deity, language, patron, spell]
+      responses:
+        '200':
+          description: Content choices and recorded statuses
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShadowdarkContentSearch'
+        '400':
+          description: Invalid search
+        '403':
+          description: Editor permission required
+        '404':
+          description: Record unavailable
+        '503':
+          description: Configured catalog is unavailable
 
   /api/characters/{id}:
     get:
@@ -5381,7 +5642,7 @@ paths:
                   description: A bare asset id, or a full `/api/assets/<kind>/<id>` address; the address already stored may be sent back unchanged.
                 gameSystem:
                   type: string
-                  enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+                  enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
                   nullable: true
                   deprecated: true
                   description: Optional. If sent it must equal the character's current gameSystem (null for a flexible character), or the request answers 400. It is never written.
@@ -7324,6 +7585,8 @@ paths:
                         lightingEnabled: { type: boolean }
                         fogEnabled: { type: boolean }
                         globalIllumination: { type: boolean }
+                        wallsBlockMovement: { type: boolean, default: false }
+                        doorReachFeet: { type: integer, nullable: true, minimum: 0, maximum: 100 }
                         explorationEnabled: { type: boolean }
                         spiritLayerUrl:
                           type: string
@@ -7634,6 +7897,8 @@ paths:
                 globalIllumination:
                   type: boolean
                   description: With dynamic lighting on, everything in a token's line of sight counts as lit. Off, a player sees only what their tokens' sight radius reaches or a light source lights. Maps from before 1.5.0 have it on; new maps start with it off.
+                wallsBlockMovement: { type: boolean, default: false }
+                doorReachFeet: { type: integer, nullable: true, minimum: 0, maximum: 100 }
                 explorationEnabled:
                   type: boolean
                   description: Remember the areas each player has seen on this map and grey them in when out of sight. Maps from before 1.5.0 have it on; new maps start with it off.
@@ -7872,8 +8137,11 @@ paths:
         address already stored is accepted whatever it names.
 
         `metadata` is merged into what the token already holds, and the
-        merged object must stay within 8 KB. `characterId` cannot be changed
-        here.
+        merged object must stay within 8 KB. To change a player token's binding,
+        a GM sends characterLink alone, with nullable from and to character IDs.
+        The old binding must match (409 on conflict). The target must belong
+        to a current member and match the map campaign and game system (400).
+        Null unlinks the sheet. Token identity, controller, art and lights persist.
 
         A `position` is whole grid squares, on the map (400 otherwise), and
         is moved back from the far edge until the token's footprint fits, at
@@ -7919,6 +8187,14 @@ paths:
             schema:
               type: object
               properties:
+                characterLink:
+                  type: object
+                  additionalProperties: false
+                  required: [from, to]
+                  description: GM only. Send this command alone.
+                  properties:
+                    from: { type: string, format: uuid, nullable: true }
+                    to: { type: string, format: uuid, nullable: true }
                 name:
                   type: string
                   maxLength: 200
@@ -8499,7 +8775,7 @@ paths:
               properties:
                 type:
                   type: string
-                  enum: [wall, door-closed, door-open, door-locked, window]
+                  enum: [wall, door-closed, door-open, door-locked, door-secret, window]
               required: [type]
             example:
               type: door-open
@@ -8570,7 +8846,7 @@ paths:
       tags:
         - Walls & Lighting
       summary: List light sources
-      description: Returns all placed lights on the map. Available to the GM for any map, and to other members for the campaign's current map only (404 otherwise). Anyone but the GM is sent only the lights whose `enabled` is true.
+      description: Returns all placed lights on the map. Available to the GM for any map, and to other members for the campaign's current map only (404 otherwise). The GM receives management details and clock snapshots. Other members receive only enabled geometry they are permitted to see.
       operationId: listLights
       security:
         - cookieAuth: []
@@ -8595,9 +8871,9 @@ paths:
     put:
       tags:
         - Walls & Lighting
-      summary: Replace all light sources
+      summary: Replace unmanaged fixed light sources
       description: |
-        Replaces the map's entire light list atomically. Used when committing
+        Replaces the map's unmanaged light list atomically. Managed lights are kept. Used when committing
         a large batch of changes or restoring saved lighting state. GM only.
         Every light needs a UUID `id`, no two the same, and a `dimRadius` at
         least its `brightRadius`, and a map holds at most 200; a list over
@@ -8716,6 +8992,188 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/maps/{id}/gear-lights/{tokenId}:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - $ref: '#/components/parameters/MapId'
+      - in: path
+        name: tokenId
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Walls & Lighting]
+      summary: Read equipment lights for a linked token
+      description: Returns the sheet version, supplies, held and reachable sources, recipients and server time. Requires GM authority or control of a visible linked token in an active Shadowdark session.
+      operationId: getGearLights
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Equipment state
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Refresh the equipment and review the action
+
+  /api/campaigns/{campaignId}/maps/{id}/gear-lights:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - $ref: '#/components/parameters/MapId'
+    post:
+      tags: [Walls & Lighting]
+      summary: Use equipment on a linked token
+      description: Supply the token, sheet version and a unique command ID. New sources use an inventory item and clock mode. Other commands use a source and revision. Transfer names another token. Lantern ignition and refueling identify an oil item. An identical retry returns the original source ID.
+      operationId: useGearLight
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, tokenId, characterVersion, commandId]
+              properties:
+                action: { type: string, enum: [light, douse, cover, uncover, drop, pickup, discard, stow, transfer, relight, refuel] }
+                tokenId: { type: string, format: uuid }
+                characterVersion: { type: string, format: date-time }
+                commandId: { type: string, format: uuid }
+                itemId: { type: string, format: uuid }
+                oilItemId: { type: string, format: uuid }
+                sourceId: { type: string, format: uuid }
+                targetTokenId: { type: string, format: uuid }
+                revision: { type: integer, minimum: 0 }
+                clockRevision: { type: integer, minimum: 0 }
+                mode: { type: string, enum: [shared, independent] }
+      responses:
+        '200':
+          description: Source ID
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Refresh the equipment and review the action
+
+  /api/campaigns/{campaignId}/maps/{id}/gear-light-policy:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - $ref: '#/components/parameters/MapId'
+    put:
+      tags: [Walls & Lighting]
+      summary: Set independent fuel clock access
+      description: A GM on the current map sets the campaign policy. Shared clocks are the initial player policy.
+      operationId: setGearLightPolicy
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [independent]
+              properties:
+                independent: { type: boolean }
+      responses:
+        '204':
+          description: Policy saved
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Refresh the equipment and review the action
+
+  /api/campaigns/{campaignId}/maps/{id}/lights/manage:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - $ref: '#/components/parameters/MapId'
+    post:
+      tags:
+        - Walls & Lighting
+      summary: Run a managed light command
+      description: |
+        GM only. Create uses a new UUID in light.id, a name and a tokenId.
+        Adopt adds management to an existing fixed source using lightId,
+        name and a nullable tokenId. Both can include fuel with durationMs
+        and reusable. The remaining actions include lightId and revision.
+        Pause, resume, douse, replace and refuel also require clockRevision
+        when the source has a clock. Edit supplies light and name, attach
+        supplies tokenId, and emit supplies enabled. Ignite supplies mode
+        (independent, shared or fresh). Selected ignition modes can affect
+        more than one source. Conflicting operations answer 409.
+      operationId: manageLight
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [create, adopt, edit, attach, drop, emit, ignite, pause, resume, douse, replace, refuel, remove]
+                lightId:
+                  type: string
+                  format: uuid
+                light:
+                  $ref: '#/components/schemas/LightSource'
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                tokenId:
+                  type: string
+                  format: uuid
+                  nullable: true
+                revision:
+                  type: integer
+                  minimum: 0
+                clockRevision:
+                  type: integer
+                  minimum: 0
+                enabled:
+                  type: boolean
+                mode:
+                  type: string
+                  enum: [independent, shared, fresh]
+                fuel:
+                  type: object
+                  required: [durationMs, reusable]
+                  properties:
+                    durationMs:
+                      type: integer
+                      minimum: 1000
+                      maximum: 86400000
+                    reusable:
+                      type: boolean
+      responses:
+        '200':
+          description: Current GM light list and the command's source ID.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lightId, lights]
+                properties:
+                  lightId:
+                    type: string
+                    format: uuid
+                  lights:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LightSource'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The source, clock or holder changed, or the action requires a different state.
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -9001,6 +9459,10 @@ paths:
             type: string
             enum: [srd, custom]
           description: Filter by source. Any other value matches nothing.
+        - name: level
+          in: query
+          description: Shadowdark creature level from the printed native stat block
+          schema: { type: integer, minimum: 0, maximum: 30 }
         - name: cr
           in: query
           schema:
@@ -9010,7 +9472,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+            enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
           description: >-
             Filter by game system. A creature with no system recorded is
             system-agnostic and is always included, regardless of this filter.
@@ -9118,7 +9580,7 @@ paths:
                     block is too large`).
                 gameSystem:
                   type: string
-                  enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+                  enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
                   nullable: true
                 challengeRating:
                   type: string
@@ -9267,7 +9729,7 @@ paths:
                     block is too large`).
                 gameSystem:
                   type: string
-                  enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+                  enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
                   nullable: true
                 challengeRating:
                   type: string
@@ -11697,7 +12159,7 @@ paths:
           description: '`flexible` selects the system-agnostic templates (stored with a null gameSystem); otherwise a GameSystem value.'
           schema:
             type: string
-            enum: [flexible, FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+            enum: [flexible, FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
         - name: mine
           in: query
           description: '`true` limits the list to templates the caller authored.'
@@ -11737,7 +12199,7 @@ paths:
                         description: { type: string, nullable: true }
                         gameSystem:
                           type: string
-                          enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+                          enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
                           nullable: true
                           description: A row that held the value of an unreleased game system before 1.7.0 has none since that version's migration.
                         tokenImageUrl: { type: string, nullable: true }
@@ -11827,7 +12289,7 @@ paths:
                   maxLength: 2000
                 gameSystem:
                   type: string
-                  enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+                  enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
                   nullable: true
                 data:
                   type: object
@@ -11849,7 +12311,7 @@ paths:
                   description: { type: string, nullable: true }
                   gameSystem:
                     type: string
-                    enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+                    enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
                     nullable: true
                     description: A row that held the value of an unreleased game system before 1.7.0 has none since that version's migration.
                   tokenImageUrl: { type: string, nullable: true }
@@ -11869,6 +12331,45 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  /api/character-templates/{id}/shadowdark-content:
+    get:
+      summary: Search the Shadowdark catalog for an editable template
+      description: Lists up to 24 approved definitions for the saved template. Includes availability for its recorded snapshots. Browser selections are checked again when saved.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 120
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [ancestry, class, casting-profile, resource, equipment, background, alignment, deity, language, patron, spell]
+      responses:
+        '200':
+          description: Content choices and recorded statuses
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShadowdarkContentSearch'
+        '400':
+          description: Invalid search
+        '403':
+          description: Editor permission required
+        '404':
+          description: Record unavailable
+        '503':
+          description: Configured catalog is unavailable
 
   /api/character-templates/{id}:
     get:
@@ -11901,7 +12402,7 @@ paths:
                   description: { type: string, nullable: true }
                   gameSystem:
                     type: string
-                    enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+                    enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
                     nullable: true
                     description: A row that held the value of an unreleased game system before 1.7.0 has none since that version's migration.
                   tokenImageUrl: { type: string, nullable: true }
@@ -11996,7 +12497,7 @@ paths:
                   description: { type: string, nullable: true }
                   gameSystem:
                     type: string
-                    enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+                    enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
                     nullable: true
                     description: A row that held the value of an unreleased game system before 1.7.0 has none since that version's migration.
                   tokenImageUrl: { type: string, nullable: true }
@@ -12083,7 +12584,7 @@ paths:
         Template names are matched exactly. The flexible templates are
         `blank` and `basic`, and any other name answers 404. Every typed
         system has `blank`, plus `fighter` for `FIFTH_EDITION` and `FANTASY_D20`,
-        and `privateinvestigator` (or `pi`) for `HORROR_D100`; any
+        `privateinvestigator` (or `pi`) for `HORROR_D100`, and `blank` for `SHADOWDARK`; any
         other name returns that system's
         `blank` template with 200. The flexible `basic` sheet carries new
         section and field ids in each answer.
@@ -12118,7 +12619,7 @@ paths:
                     type: string
                   gameSystem:
                     type: string
-                    enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+                    enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
                     nullable: true
                   data:
                     type: object
@@ -12791,6 +13292,10 @@ paths:
 
 components:
   securitySchemes:
+    tabletopKey:
+      type: http
+      scheme: bearer
+      description: Campaign-scoped read-only display credential.
     cookieAuth:
       type: apiKey
       in: cookie
@@ -12891,6 +13396,31 @@ components:
       description: Items per page (max 100)
 
   schemas:
+    ShadowdarkContentSearch:
+      type: object
+      required: [definitions, more, status]
+      properties:
+        definitions:
+          type: array
+          maxItems: 24
+          items:
+            type: object
+            description: A versioned Shadowdark content snapshot with source attribution and a structured definition.
+        more:
+          type: boolean
+        status:
+          type: array
+          maxItems: 32
+          items:
+            type: object
+            required: [id, state]
+            properties:
+              id:
+                type: string
+              state:
+                type: string
+                enum: [available, disabled, unavailable, different]
+
     User:
       type: object
       properties:
@@ -13040,7 +13570,7 @@ components:
           nullable: true
         gameSystem:
           type: string
-          enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+          enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
           nullable: true
           description: Primary game system for this campaign (optional). A row that held the value of an unreleased game system before 1.7.0 has none since that version's migration.
         ownerId:
@@ -13333,7 +13863,7 @@ components:
           type: string
         gameSystem:
           type: string
-          enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+          enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
           nullable: true
           description: Game system for this character (determines data structure). A row that held the value of an unreleased game system before 1.7.0 has none since that version's migration.
         data:
@@ -13376,7 +13906,7 @@ components:
               type: string
             gameSystem:
               type: string
-              enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+              enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
               nullable: true
               description: A row that held the value of an unreleased game system before 1.7.0 has none since that version's migration.
         user:
@@ -13568,6 +14098,8 @@ components:
         globalIllumination:
           type: boolean
           description: Everything in line of sight counts as lit. Maps from before 1.5.0 have it on; new maps start with it off.
+        wallsBlockMovement: { type: boolean, default: false }
+        doorReachFeet: { type: integer, nullable: true, minimum: 0, maximum: 100 }
         explorationEnabled:
           type: boolean
           description: Explored areas are remembered per player and greyed in when out of sight. Maps from before 1.5.0 have it on; new maps start with it off.
@@ -13936,7 +14468,7 @@ components:
           type: string
         gameSystem:
           type: string
-          enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100]
+          enum: [FIFTH_EDITION, FANTASY_D20, HORROR_D100, SHADOWDARK]
           nullable: true
           description: "null means system-agnostic: the creature is included regardless of which gameSystem a listing filters by. A row that held the value of an unreleased game system before 1.7.0 has none since that version's migration."
         source:
@@ -14278,7 +14810,7 @@ components:
           example: 180
         type:
           type: string
-          enum: [wall, door-closed, door-open, door-locked, window]
+          enum: [wall, door-closed, door-open, door-locked, door-secret, window]
           description: |
             * `wall` — blocks vision.
             * `door-closed` — blocks vision; clickable to open.
@@ -14377,7 +14909,7 @@ components:
         y2: { type: number, minimum: -250000, maximum: 250000 }
         type:
           type: string
-          enum: [wall, door-closed, door-open, door-locked, window]
+          enum: [wall, door-closed, door-open, door-locked, door-secret, window]
       required: [x1, y1, x2, y2, type]
 
     LightSource:

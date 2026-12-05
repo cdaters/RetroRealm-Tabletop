@@ -319,7 +319,7 @@ Usage:
   npm run validate:characters -- --export          # Export issues to JSON
 
 Options:
-  --system <system>   Only this game system: FIFTH_EDITION, FANTASY_D20 or HORROR_D100,
+  --system <system>   Only this game system: FIFTH_EDITION, FANTASY_D20, HORROR_D100 or SHADOWDARK,
                       in any case, with or without the underscores; the
                       names older versions used work too
   --verbose           Show detailed error messages for each character

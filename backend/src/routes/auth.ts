@@ -1229,7 +1229,7 @@ router.get('/appearance', async (_req: Request, res: Response) => {
     return res.status(200).json(appearance);
   } catch {
     return res.status(200).json({
-      instanceName: 'CozyVTT',
+      instanceName: 'RetroRealm Tabletop',
       themeId: 'cozy-default',
       customThemeColors: null,
       fontId: 'default',

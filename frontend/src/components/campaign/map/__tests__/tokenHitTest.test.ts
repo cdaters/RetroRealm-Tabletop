@@ -84,6 +84,9 @@ describe('effectiveTokenHp', () => {
 });
 
 describe('isTokenDowned', () => {
+  it('recognizes a server-projected downed creature whose HP is private', () => {
+    expect(isTokenDowned(makeToken('a', { hp: null, downed: true }), {})).toBe(true);
+  });
   it('is true at zero hit points', () => {
     expect(isTokenDowned(makeToken('a', { hp: downed }), {})).toBe(true);
   });
@@ -270,6 +273,12 @@ describe('pickMovableTokenAt', () => {
 });
 
 describe('blockingTokensAt', () => {
+  it('allows a move onto a creature with a projected downed state and no visible HP', () => {
+    const mover = makeToken('mover');
+    const creature = makeToken('creature', { position: { x: 3, y: 3 }, hp: null, downed: true });
+
+    expect(blockingTokensAt([mover, creature], mover, { x: 3, y: 3 }, {})).toEqual([]);
+  });
   const mover = makeToken('mover', { position: { x: 0, y: 0 } });
 
   it('reports a living token standing on the target square', () => {

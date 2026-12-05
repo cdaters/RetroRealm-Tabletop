@@ -9,6 +9,7 @@ import type { CharacterTemplate } from './types';
 import { getFifthEditionTemplate } from './fifthEdition-templates';
 import { getFantasyD20Template } from './fantasyD20-templates';
 import { getHorrorD100Template } from './horrorD100-templates';
+import { shadowdarkBlankTemplate } from './shadowdark-templates';
 
 export type { CharacterTemplate };
 
@@ -29,6 +30,8 @@ export function getCharacterTemplate(
       return getFantasyD20Template(templateName);
     case GameSystem.HORROR_D100:
       return getHorrorD100Template(templateName);
+    case GameSystem.SHADOWDARK:
+      return shadowdarkBlankTemplate;
     default:
       throw new Error(`Unsupported game system: ${gameSystem}`);
   }

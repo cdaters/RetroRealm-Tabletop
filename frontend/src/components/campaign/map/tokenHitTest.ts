@@ -47,7 +47,7 @@ export function isTokenDowned(
   characterHpCache: Record<string, CharacterHpInfo>
 ): boolean {
   const hp = effectiveTokenHp(token, characterHpCache);
-  return hp !== null && hp.current <= 0;
+  return hp === null ? token.downed === true : hp.current <= 0;
 }
 
 /**

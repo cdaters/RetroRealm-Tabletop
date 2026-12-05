@@ -27,4 +27,14 @@ export const DiceRollSchema = z.object(
   { error: 'Dice expression required' }
 );
 
+export const ControlledAbilityCheckSchema = z.strictObject({
+  kind: z.literal('shadowdark-ability'),
+  characterId: z.uuid(),
+  tokenId: z.string().min(1).max(200),
+  ability: z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha']),
+  mode: z.enum(['normal', 'advantage', 'disadvantage']),
+});
+
+export type ControlledAbilityCheck = z.infer<typeof ControlledAbilityCheckSchema>;
+
 export type DiceRollInput = z.infer<typeof DiceRollSchema>;

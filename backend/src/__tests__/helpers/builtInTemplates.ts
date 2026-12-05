@@ -10,11 +10,13 @@ import type { CharacterTemplate } from '../../utils/character-templates';
 import { getFifthEditionTemplates } from '../../utils/character-templates/fifthEdition-templates';
 import { getFantasyD20Templates } from '../../utils/character-templates/fantasyD20-templates';
 import { getHorrorD100Templates } from '../../utils/character-templates/horrorD100-templates';
+import { getShadowdarkTemplates } from '../../utils/character-templates/shadowdark-templates';
 
 const BUILT_IN: Record<SupportedGameSystem, () => CharacterTemplate[]> = {
   [GameSystem.FIFTH_EDITION]: getFifthEditionTemplates,
   [GameSystem.FANTASY_D20]: getFantasyD20Templates,
   [GameSystem.HORROR_D100]: getHorrorD100Templates,
+  [GameSystem.SHADOWDARK]: getShadowdarkTemplates,
 };
 
 /** The built-in templates of one game system. */

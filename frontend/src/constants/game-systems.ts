@@ -12,6 +12,7 @@ export const GAME_SYSTEM_LABELS: Record<GameSystem, string> = {
   [GameSystem.FIFTH_EDITION]: '5E (SRD 5.1)',
   [GameSystem.FANTASY_D20]: 'Fantasy d20 (ORC)',
   [GameSystem.HORROR_D100]: 'Horror d100',
+  [GameSystem.SHADOWDARK]: 'Shadowdark RPG',
 };
 
 /**
@@ -21,6 +22,7 @@ export const GAME_SYSTEM_SHORT_LABELS: Record<GameSystem, string> = {
   [GameSystem.FIFTH_EDITION]: '5E',
   [GameSystem.FANTASY_D20]: 'ORC d20',
   [GameSystem.HORROR_D100]: 'd100',
+  [GameSystem.SHADOWDARK]: 'Shadowdark',
 };
 
 /**
@@ -37,6 +39,7 @@ export const GAME_SYSTEM_TINTS: Record<GameSystem, { bg: string; text: string; b
   [GameSystem.FIFTH_EDITION]: { bg: 'bg-danger/10', text: 'text-danger-ink', border: 'border-danger/30' },
   [GameSystem.FANTASY_D20]: { bg: 'bg-info/10', text: 'text-info-ink', border: 'border-info/30' },
   [GameSystem.HORROR_D100]: { bg: 'bg-success/10', text: 'text-success-ink', border: 'border-success/30' },
+  [GameSystem.SHADOWDARK]: { bg: 'bg-warning/10', text: 'text-warning-ink', border: 'border-warning/30' },
 };
 
 export const GAME_SYSTEM_DESCRIPTIONS: Record<GameSystem, string> = {
@@ -46,6 +49,8 @@ export const GAME_SYSTEM_DESCRIPTIONS: Record<GameSystem, string> = {
     'Tactical fantasy with three actions a turn, proficiency ranks and four degrees of success.',
   [GameSystem.HORROR_D100]:
     'Investigative horror on percentile dice, with Sanity and Luck.',
+  [GameSystem.SHADOWDARK]:
+    'Independent support for Shadowdark RPG, with gear slots and roll-to-cast magic.',
 };
 
 /**
@@ -76,6 +81,12 @@ export const GAME_SYSTEM_OPTIONS: GameSystemOption[] = [
     label: GAME_SYSTEM_LABELS[GameSystem.HORROR_D100],
     shortLabel: GAME_SYSTEM_SHORT_LABELS[GameSystem.HORROR_D100],
     description: GAME_SYSTEM_DESCRIPTIONS[GameSystem.HORROR_D100],
+  },
+  {
+    value: GameSystem.SHADOWDARK,
+    label: GAME_SYSTEM_LABELS[GameSystem.SHADOWDARK],
+    shortLabel: GAME_SYSTEM_SHORT_LABELS[GameSystem.SHADOWDARK],
+    description: GAME_SYSTEM_DESCRIPTIONS[GameSystem.SHADOWDARK],
   },
 ];
 

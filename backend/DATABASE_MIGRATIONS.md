@@ -516,3 +516,4 @@ This command:
 - ✅ Safe for production use
 
 The startup script (`scripts/start.sh`) uses `migrate deploy` to ensure safe, automatic migrations in production.
+Local Shadowdark support adds `SHADOWDARK` to the PostgreSQL `GameSystem` enum in `20261130190000_add_shadowdark`. The migration does not rewrite existing rows. See the [upgrade and rollback instructions](../docs/SHADOWDARK.md#upgrade-and-rollback).

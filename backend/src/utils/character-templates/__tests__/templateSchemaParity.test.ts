@@ -65,6 +65,7 @@ const SYSTEMS: { system: SupportedGameSystem; file: string; marker: string }[] =
   { system: GameSystem.FIFTH_EDITION, file: 'fifthEdition.schema.ts', marker: 'fifthEditionCharacterDataSchema = z.object({' },
   { system: GameSystem.FANTASY_D20, file: 'fantasyD20.schema.ts', marker: 'fantasyD20CharacterDataSchema = z.object({' },
   { system: GameSystem.HORROR_D100, file: 'horrorD100Sheet.schema.ts', marker: 'HorrorD100SheetSchema = z.object({' },
+  { system: GameSystem.SHADOWDARK, file: 'shadowdark.schema.ts', marker: 'shadowdarkCharacterDataSchema = z.object({' },
 ];
 
 describe('built-in templates match their schema', () => {

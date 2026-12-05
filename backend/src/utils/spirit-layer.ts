@@ -6,6 +6,9 @@ import { computeVisibility, isPointVisible, type VisibilityPolygon } from './ray
 import { isSeen, type Viewer, type Lit, type InsideFn } from './visibilityRule';
 import { tokenCentre } from './tokenCentre';
 import type { WallSegment, LightSource } from '../types/walls';
+import type { LightClockSnapshot } from '../types/walls';
+import { isManagedLight, lightsForMap, managedLights, type MapLightData } from './mapLights';
+import { NO_LIGHT_CLOCKS } from '../services/lightClocks';
 import { tokenSentTo } from './tokenMask';
 import logger from './logger';
 import type { Token } from '../websocket/shared';
@@ -43,6 +46,11 @@ function seesSpiritPlane(
   if (!role) return false;
   if (role === 'GM' || spiritLayerEnabled) return true;
   return role === 'PLAYER' && spiritTokens != null && spiritTokens.some((t) => t.controlledBy === userId);
+}
+
+/** Evaluate the current map and membership already locked by a gameplay command. */
+export function seesCurrentPlane(role: string, enabled: boolean, tokens: Token[], userId: string) {
+  return seesSpiritPlane(role, enabled, shownSpiritTokens(tokens), userId);
 }
 
 /**
@@ -229,7 +237,7 @@ export async function getSpiritVisibilityAcrossCampaigns(
  *
  * - `notes` and `statBlock` are the GM's, on every token.
  * - `hp` goes to the token's controller, and to everyone once the GM turns
- *   its bar on.
+ *   its bar on. A visible creature's downed state can be sent without HP.
  * - `sightRadius` goes to the controller, whose client draws what they see
  *   from it; nobody needs another creature's darkvision.
  *
@@ -483,13 +491,13 @@ export function playerSightOnLitMap(
 
   // Find all tokens controlled by this player. Nobody's viewpoint matches
   // nothing, not the tokens that carry no controller at all.
-  const myTokens = playerUserId ? tokens.filter((t) => t.controlledBy === playerUserId) : [];
+  const myTokens = playerUserId ? tokens.filter((t) => t.controlledBy === playerUserId && t.visionEnabled !== false) : [];
 
   // Nobody on the map to look through: nothing is seen, so nothing is sent.
   // Lights deliberately do not help here — a light is not a viewer, and a
   // token-less player receiving every visible token was a position leak.
   if (myTokens.length === 0) {
-    return { seesToken: () => false, seesPoint: () => false };
+    return { seesToken: (t) => !!playerUserId && t.controlledBy === playerUserId, seesPoint: () => false };
   }
 
   const startMs = Date.now();
@@ -564,6 +572,7 @@ export function wallSentTo(role: string | undefined, wall: WallSegment): WallSeg
 
 /** A wall as anyone but the GM is sent it: a locked door as a closed one. */
 function playersWall(wall: WallSegment): WallSegment {
+  if (wall.type === 'door-secret') return { ...wall, type: 'wall' };
   return wall.type === 'door-locked' ? { ...wall, type: 'door-closed' } : wall;
 }
 
@@ -658,7 +667,7 @@ export function lightsSentTo(role: string | undefined, lights: unknown): LightSo
  * (resendSightAfterChange).
  */
 export function lightReachesPlayers(light: LightSource | undefined): boolean {
-  return light?.enabled === true;
+  return light?.enabled === true && !isManagedLight(light);
 }
 
 /**
@@ -758,7 +767,7 @@ export function lightRemovalSentTo(
  */
 export const MAP_FIELDS_SENT_TO_EVERYONE = [
   'id', 'campaignId', 'name', 'imageUrl', 'baseLayerUrl', 'width', 'height', 'gridSize', 'feetPerSquare', 'diagonalRule',
-  'drawnBackground', 'lightingEnabled', 'fogEnabled', 'globalIllumination', 'explorationEnabled', 'createdAt', 'updatedAt',
+  'wallsBlockMovement', 'doorReachFeet', 'drawnBackground', 'lightingEnabled', 'fogEnabled', 'globalIllumination', 'explorationEnabled', 'createdAt', 'updatedAt',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /** Decided for each recipient by filterMapData; MapFieldsDecided says what each may be. */
@@ -831,13 +840,25 @@ export function tokensSentTo(
   map: MapTokenSight,
   userRole: string,
   spiritVisible: boolean,
-  userId: string | undefined
+  userId: string | undefined,
+  clocks: ReadonlyMap<string, LightClockSnapshot> = NO_LIGHT_CLOCKS
 ): Token[] {
   const forRole = filterTokensByRole(map.tokens, userRole, spiritVisible, userId);
-  if (userRole === 'GM' || !map.lightingEnabled || !userId) return forRole;
+  if (userRole === 'GM' || !map.lightingEnabled) return forRole;
+  if (!userId) return [];
   return filterTokensByLighting(
-    forRole, viewerIdFor(userRole, userId), map.wallSegments, map.width, map.height, map.gridSize, true, map.lights, map.globalIllumination
+    forRole, viewerIdFor(userRole, userId), map.wallSegments, map.width, map.height, map.gridSize, true,
+    lightsForPlayerSight(map, clocks, spiritVisible), map.globalIllumination
   );
+}
+
+/** Keep legacy light arrays intact for the visibility cache. */
+export function lightsForPlayerSight(
+  map: MapLightData,
+  clocks: ReadonlyMap<string, LightClockSnapshot>,
+  spiritVisible: boolean
+): unknown {
+  return managedLights(map.lights).length ? lightsForMap(map, clocks, false, spiritVisible, Date.now()) : map.lights;
 }
 
 /**
@@ -864,10 +885,11 @@ export function filterMapData(
    * player every token on a lit map, silently, because a missing argument reads
    * exactly like "this user has no lighting restrictions".
    */
-  userId: string | undefined
+  userId: string | undefined,
+  clocks: ReadonlyMap<string, LightClockSnapshot> = NO_LIGHT_CLOCKS
 ): MapSent {
   const decided: DecidedForRecipient = {
-    tokens: tokensSentTo(mapData, userRole, spiritVisible, userId),
+    tokens: tokensSentTo(mapData, userRole, spiritVisible, userId, clocks),
     // Remove spirit layer URL if user shouldn't see it
     spiritLayerUrl: (userRole === 'GM' || spiritVisible) ? mapData.spiritLayerUrl : null,
     // Wall segments are sent to all roles (players need them for visibility
@@ -875,7 +897,7 @@ export function filterMapData(
     wallSegments: wallsSentTo(userRole, mapData.wallSegments),
     // Light sources that are on are sent to all roles (players need them for
     // visibility rendering); the GM also gets those that are off
-    lights: lightsSentTo(userRole, mapData.lights),
+    lights: lightsForMap(mapData, clocks, userRole === 'GM', spiritVisible, Date.now()),
     // Fog data is GM-only (full state); players receive derived revealed-cells via WebSocket
     fogData: userRole === 'GM' ? mapData.fogData : null,
     annotations: [],

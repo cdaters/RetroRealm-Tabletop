@@ -23,6 +23,13 @@ import { requireGM, requireCampaignMember, requireGMOrPlayer } from '../../middl
 
 /** Routes only the campaign's GM may use. */
 const GM_ONLY = [
+  'POST /api/campaigns/:campaignId/character-handoffs',
+  'POST /api/campaigns/:campaignId/tabletop/pair',
+  'DELETE /api/campaigns/:campaignId/tabletop/pair',
+  'PUT /api/campaigns/:campaignId/tabletop/camera',
+  'POST /api/campaigns/:campaignId/creatures/shadowdark-import',
+  'GET /api/campaigns/:campaignId/shadowdark-sources',
+  'PUT /api/campaigns/:campaignId/shadowdark-sources',
   'PUT /api/campaigns/:campaignId',
   'PUT /api/campaigns/:campaignId/vibe',
   'GET /api/campaigns/:campaignId/invitable-users',
@@ -71,15 +78,19 @@ const GM_ONLY = [
   'PATCH /api/campaigns/:campaignId/maps/:id/walls/:sid',
   'PUT /api/campaigns/:campaignId/maps/:id/lights',
   'POST /api/campaigns/:campaignId/maps/:id/lights',
+  'POST /api/campaigns/:campaignId/maps/:id/lights/manage',
   'PATCH /api/campaigns/:campaignId/maps/:id/lights/:lightId',
   'DELETE /api/campaigns/:campaignId/maps/:id/lights/:lightId',
   'GET /api/campaigns/:campaignId/maps/:id/fog',
   'POST /api/campaigns/:campaignId/maps/:id/fog/operation',
   'PUT /api/campaigns/:campaignId/maps/:id/lighting',
+  'PUT /api/campaigns/:campaignId/maps/:id/gear-light-policy',
 ];
 
 /** Routes any member of the campaign may use, spectators included. */
 const ANY_MEMBER = [
+  'GET /api/campaigns/:campaignId/character-handoffs',
+  'POST /api/campaigns/:campaignId/character-handoffs/:id/answer',
   'GET /api/campaigns/:campaignId',
   'GET /api/campaigns/:campaignId/characters',
   'GET /api/campaigns/:campaignId/messages',
@@ -103,6 +114,8 @@ const ANY_MEMBER = [
   'PUT /api/campaigns/:campaignId/maps/:id/tokens/:tokenId',
   'GET /api/campaigns/:campaignId/maps/:id/walls',
   'GET /api/campaigns/:campaignId/maps/:id/lights',
+  'GET /api/campaigns/:campaignId/maps/:id/gear-lights/:tokenId',
+  'POST /api/campaigns/:campaignId/maps/:id/gear-lights',
   'GET /api/campaigns/:campaignId/maps/:id/drawings',
 ];
 
@@ -186,6 +199,7 @@ it('has the guards written down here', () => {
 it('has every campaign route guarded, or listed as deciding in its own handler', () => {
   // These answer for themselves, and their refusals are tested where named.
   const ownChecks: Record<string, string> = {
+    'GET /api/campaigns/:campaignId/tabletop/view': 'tabletop.e2e.test.ts, separate campaign-scoped display credential',
     'DELETE /api/campaigns/:campaignId': 'this file, below',
     'PUT /api/campaigns/:campaignId/gm': 'gmTransfer.e2e.test.ts',
     // The same hand-over at the path older versions gave it.

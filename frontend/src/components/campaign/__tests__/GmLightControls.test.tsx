@@ -33,6 +33,29 @@ function renderPanel(over: Partial<{ lightCount: number; lightingEnabled: boolea
 
 const WARNING = /No lights placed and Global Illumination is off/;
 
+describe('Shadowdark light radius', () => {
+  it.each([0, Number.NaN, 0.1])('accepts valid custom radii even when a preset is unavailable at scale %s', (scale) => {
+    const onDefaultsChange = vi.fn();
+    render(<GmLightControls lightMode="light-place" onLightModeChange={vi.fn()} lightCount={0}
+      onClearAll={vi.fn()} shadowdarkMap={{ id: 'map-a', feetPerSquare: scale }} onDefaultsChange={onDefaultsChange}
+      placementDefaults={{ brightRadius: 4, dimRadius: 4, color: '#ffcc66' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Lights' }));
+    expect(screen.getByRole('button', { name: 'Torch' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Custom' }));
+    const radius = screen.getByRole('spinbutton', { name: 'Radius (squares)' });
+    expect(radius).toHaveFocus();
+
+    fireEvent.change(radius, { target: { value: '100.01' } });
+    expect(screen.getByText('Enter 0.5 to 100 squares.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
+    expect(onDefaultsChange).not.toHaveBeenCalled();
+
+    fireEvent.change(radius, { target: { value: '7.25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(onDefaultsChange).toHaveBeenCalledWith({ brightRadius: 7.25, dimRadius: 7.25, color: '#ffcc66' });
+  });
+});
+
 describe('GmLightControls', () => {
   it('warns when lighting is on, Global Illumination is off and there are no lights', () => {
     renderPanel();

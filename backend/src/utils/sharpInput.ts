@@ -93,3 +93,9 @@ export async function openPicture(input: Buffer | string, options?: SharpOptions
   }
   return sharp(input, options);
 }
+
+/** Encode pixels created by the application, without invoking an image reader. */
+export function encodeRgbaPng(pixels: Buffer, width: number, height: number) {
+  if (pixels.length !== width * height * 4) throw new RangeError('Unexpected RGBA dimensions');
+  return sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
+}

@@ -19,6 +19,7 @@ import { SHEET_SHELL_DIALOG, SHEET_SHELL_OVERLAY } from './sheetShell';
 import FifthEditionCharacterEditor from '../character-sheets/fifth-edition/FifthEditionCharacterEditor';
 import FantasyD20CharacterEditor from '../character-sheets/fantasy-d20/FantasyD20CharacterEditor';
 import HorrorD100CharacterEditor from '../character-sheets/horror-d100/HorrorD100CharacterEditor';
+import { ShadowdarkCharacterEditor } from '../character-sheets/shadowdark/ShadowdarkCharacterEditor';
 import { FlexibleCharacterSheetEdit } from '../character-sheets/flexible/FlexibleCharacterSheetEdit';
 import { UnsupportedSystemSheet } from '../character-sheets/UnsupportedSystemSheet';
 import { isSupportedOrNoSystem } from '@/constants/game-systems';
@@ -175,6 +176,9 @@ export default function CharacterSheetEditorModal({
             onDone={onClose}
           />
         );
+      case 'SHADOWDARK':
+        return <ShadowdarkCharacterEditor character={character} onSave={handleSave}
+          onCancel={handleCancel} onDirtyChange={setHasUnsavedChanges} onDone={onClose} />;
       case 'HORROR_D100':
         return (
           <HorrorD100CharacterEditor

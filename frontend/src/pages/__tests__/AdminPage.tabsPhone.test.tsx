@@ -1,5 +1,5 @@
 /**
- * The Admin Panel's seven tabs need about 820 px, and the row never wrapped,
+ * The Admin Panel's tabs need more than a phone width, and the row never wrapped,
  * so on a phone every tab's page scrolled sideways. Below 1024 px the row now
  * scrolls in its own strip, the open tab kept in view, and on a touch screen
  * each tab is at least 44 px tall. A long name in the header breaks.
@@ -56,7 +56,7 @@ it('scrolls the row of tabs in its own strip below 1024 px, so the page does not
   renderPage();
   const strip = screen.getByRole('tablist', { name: 'Admin tabs' });
   expect(classes(strip)).toEqual(expect.arrayContaining(['max-lg:overflow-x-auto']));
-  // From 1024 px up all seven fit, and the row is as it was.
+  // From 1024 px up the desktop row fits, and the row is as it was.
   expect(classes(strip)).not.toContain('overflow-x-auto');
   for (const tab of screen.getAllByRole('tab')) expect(classes(tab)).toContain('shrink-0');
 });
@@ -80,8 +80,8 @@ it('scrolls the strip to show a tab opened past its edge, and back for one befor
 
   fireEvent.click(screen.getByRole('tab', { name: 'Activity' }));
   expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
-  // Activity is the seventh, 720 to 830: the strip scrolls 470 to end at it.
-  expect(scrollLeft).toBe(470);
+  // Activity is the eighth, 840 to 950. Scroll until its right edge is visible.
+  expect(scrollLeft).toBe(590);
 
   fireEvent.click(screen.getByRole('tab', { name: 'Users' }));
   // Users is the second, 120 to 230, which is now left of the strip.
@@ -94,7 +94,7 @@ it('scrolls the strip to show a tab opened past its edge, and back for one befor
   // Tab from the keyboard to one half past the edge brings it into view,
   // though it is not open until it is pressed.
   fireEvent.focus(screen.getByRole('tab', { name: 'Backups' }));
-  expect(scrollLeft).toBe(350);
+  expect(scrollLeft).toBe(470);
   expect(screen.getByRole('tab', { name: 'Assets' })).toHaveAttribute('aria-selected', 'true');
 });
 

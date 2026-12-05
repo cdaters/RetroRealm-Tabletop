@@ -12,6 +12,7 @@
 
 import { randomUUID } from 'crypto';
 import { prisma } from '../../config/database';
+import { REVEALS_PER_SECOND } from '../handlers/exploration';
 import {
   createWsTestServer,
   expectNoEvent,
@@ -122,17 +123,27 @@ describe('exploration:reveal', () => {
   });
 
   it('drops a flood silently', async () => {
-    const p1 = await server.connectAndAuth(p1Cookie, campaignId);
-    const states: StateEvent[] = [];
-    p1.on('exploration:state', (d: StateEvent) => states.push(d));
-    for (let i = 0; i < 15; i++) p1.emit('exploration:reveal', { mapId, cells: [i] });
-    await new Promise((r) => setTimeout(r, 700));
-    expect(states.length).toBeGreaterThan(0);
-    expect(states.length).toBeLessThanOrEqual(10);
-    p1.disconnect();
-    // The ceiling is counted per user, not per socket, so let the window pass
-    // before the next case opens a fresh socket for the same player.
-    await new Promise((resolve) => setTimeout(resolve, 1100));
+    // Use a different player from the preceding tests so their pending
+    // writes and rate-limit window cannot delay or count against this burst.
+    const player = await server.connectAndAuth(p2Cookie, campaignId);
+    const errors: unknown[] = [];
+    player.on('error', (error) => errors.push(error));
+    try {
+      const stored = new Promise<number[]>((resolve) => {
+        player.on('exploration:state', ({ cells }: StateEvent) => {
+          if (cells.length >= REVEALS_PER_SECOND) resolve(cells);
+        });
+      });
+      const admittedCells = Array.from({ length: REVEALS_PER_SECOND }, (_, i) => i);
+      for (const cell of [...admittedCells, REVEALS_PER_SECOND]) {
+        player.emit('exploration:reveal', { mapId, cells: [cell] });
+      }
+      expect(await stored).toEqual(admittedCells);
+      await expectNoEvent(player, 'exploration:state', 1400);
+      expect(errors).toEqual([]);
+    } finally {
+      player.disconnect();
+    }
   });
 
   it('never makes the server send a token: exploring the cell an unseen token stands on shows nothing', async () => {

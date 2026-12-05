@@ -257,7 +257,7 @@ function buildFantasyD20Rolls(statBlock: NpcStatBlock): CharacterRolls {
 
 /** Game systems for which NPC stat blocks have a modelled roll structure. */
 export function systemSupportsNpcRolls(gameSystem: string | null | undefined): boolean {
-  return gameSystem === 'FIFTH_EDITION' || gameSystem === 'FANTASY_D20';
+  return gameSystem === 'FIFTH_EDITION' || gameSystem === 'FANTASY_D20' || gameSystem === 'SHADOWDARK';
 }
 
 /**
@@ -286,6 +286,19 @@ export function buildNpcRolls(
       return buildFifthEditionRolls(statBlock);
     case 'HORROR_D100':
       return EMPTY_ROLLS;
+    case 'SHADOWDARK': {
+      const abilities = ABILITY_KEYS.flatMap((ability) => {
+        const modifier = statBlock.attributeModifiers?.[ability];
+        if (modifier === undefined) return [];
+        const purpose = `${ABILITY_LABELS[ability]} check`;
+        const bonus = formatModifier(modifier);
+        return [{ label: `${purpose} ${bonus}`, purpose, expression: `1d20${bonus}`, supportsAdvantage: true }];
+      });
+      const combat = buildCombatRolls({
+        ...statBlock, bonusActions: undefined, reactions: undefined, legendaryActions: undefined,
+      });
+      return { ...EMPTY_ROLLS, abilities, combat };
+    }
     default:
       // Unknown or unset system: the stat block shape is 5e's, so treat it as
       // 5e rather than offering nothing at all.

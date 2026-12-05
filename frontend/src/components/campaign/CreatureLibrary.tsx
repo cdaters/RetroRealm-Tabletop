@@ -1,6 +1,8 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
 
+import type { CampaignSources } from '@/types/shadowdark-library';
+
 /**
  * CreatureLibrary
  * GM slide-over panel for browsing, searching, and placing creatures from the library.
@@ -113,6 +115,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const [searchQuery, setSearchQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [crFilter, setCrFilter] = useState('');
+  const [sources, setSources] = useState<CampaignSources>();
+  const [importingPack, setImportingPack] = useState(false);
+  const [importNotice, setImportNotice] = useState('');
+  const shadowdark = campaignSystem === GameSystem.SHADOWDARK;
   const [showFilters, setShowFilters] = useState(false);
   /**
    * Whether to limit the library to this campaign's game system.
@@ -184,7 +190,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       const result = await api.listCreatures(campaign.id, {
         search: searchQuery || undefined,
         source: sourceFilter || undefined,
-        cr: crFilter || undefined,
+        ...(campaignSystem === GameSystem.SHADOWDARK && matchGameSystem ? { level: crFilter || undefined } : { cr: crFilter || undefined }),
         // A campaign with no system set has nothing to match against, so it
         // always sees everything.
         gameSystem: matchGameSystem ? (campaignSystem ?? undefined) : undefined,
@@ -203,6 +209,29 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       setIsLoading(false);
     }
   }, [campaign, campaignSystem, searchQuery, sourceFilter, crFilter, matchGameSystem, offset]);
+
+  const campaignId = campaign?.id;
+  useEffect(() => {
+    let active = true;
+    setSources(undefined);
+    setImportNotice('');
+    if (isOpen && shadowdark && campaignId) {
+      api.shadowdarkCampaignSources(campaignId).then(list => { if (active) setSources(list); })
+        .catch(() => { if (active) setImportNotice('Could not load campaign creature sources.'); });
+    }
+    return () => { active = false; };
+  }, [isOpen, shadowdark, campaignId]);
+
+  async function importPack(id: string) {
+    if (!campaignId || !sources || importingPack) return;
+    setImportingPack(true);
+    try {
+      const result = await api.importShadowdarkCreatures(campaignId, id, sources.revision);
+      setImportNotice(`${result.added} added · ${result.existing} already in this library`);
+      await fetchCreatures(true);
+    } catch (error) { setImportNotice(apiErrorMessage(error) ?? 'Import failed. Reopen the library to refresh sources.'); }
+    finally { setImportingPack(false); }
+  }
 
   // Fetch on open and when filters change
   useEffect(() => {
@@ -475,11 +504,12 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           <div className="space-y-2">
             <div className="flex gap-2">
               <select
+                aria-label="Creature source"
                 value={sourceFilter}
                 onChange={(e) => setSourceFilter(e.target.value)}
                 className="input-cozy text-xs flex-1"
               >
-                {SOURCE_FILTERS.map((f) => (
+                {[...SOURCE_FILTERS, ...(sources?.packs ?? []).map(p => ({ value: `pack:${p.id}`, label: p.name }))].map((f) => (
                   <option key={f.value} value={f.value}>{f.label}</option>
                 ))}
               </select>
@@ -488,9 +518,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                 onChange={(e) => setCrFilter(e.target.value)}
                 className="input-cozy text-xs w-20"
               >
-                <option value="">All CR</option>
-                {CR_OPTIONS.map((cr) => (
-                  <option key={cr} value={cr}>CR {cr}</option>
+                <option value="">{shadowdark && matchGameSystem ? 'All levels' : 'All CR'}</option>
+                {(shadowdark && matchGameSystem ? Array.from({ length: 31 }, (_, level) => String(level)) : CR_OPTIONS).map((cr) => (
+                  <option key={cr} value={cr}>{shadowdark && matchGameSystem ? 'Level' : 'CR'} {cr}</option>
                 ))}
               </select>
             </div>
@@ -499,7 +529,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
               <select
                 aria-label="Game system filter"
                 value={matchGameSystem ? 'campaign' : 'all'}
-                onChange={(e) => setMatchGameSystem(e.target.value === 'campaign')}
+                onChange={(e) => { setCrFilter(''); setMatchGameSystem(e.target.value === 'campaign'); }}
                 className="input-cozy text-xs w-full"
               >
                 <option value="campaign">
@@ -539,6 +569,13 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             </button>
           )}
         </div>
+        {shadowdark && sources?.packs.some(p => p.creatureCount) && <details className="space-y-2">
+          <summary className="cursor-pointer text-sm font-semibold">Import Shadowdark creatures</summary>
+          <p className="text-xs">Add missing source creatures to this campaign. Duplicate a creature to customize it.</p>
+          {sources.packs.filter(p => p.creatureCount).map(p => <Button key={p.id} type="button" size="sm" variant="secondary"
+            disabled={importingPack} onClick={() => void importPack(p.id)}>Import {p.name} ({p.creatureCount})</Button>)}
+        </details>}
+        {importNotice && <p role="status" className="text-sm">{importNotice}</p>}
         {seedResult && (
           <div className="text-[10px] text-success-ink bg-success/10 rounded-sm px-2 py-1">
             {seedResult}
@@ -817,7 +854,8 @@ function CreatureRow({
             <div className="text-sm font-medium text-ink-black truncate">{creature.name}</div>
             <div className="text-[10px] text-stone-gray/60 flex gap-2">
               {/* A rating kept from before on a creature of a system with none (creatureModel) stays stored, unshown. */}
-              {creature.challengeRating && creatureModel(creature.gameSystem) !== 'printed' && <span>CR {creature.challengeRating}</span>}
+              {creatureModel(creature.gameSystem) === 'shadowdark' && statBlock.level != null && <span>Level {statBlock.level}</span>}
+              {creature.challengeRating && !['printed', 'shadowdark'].includes(creatureModel(creature.gameSystem)) && <span>CR {creature.challengeRating}</span>}
               {statBlock.creatureType && <span className="truncate">{statBlock.creatureType}</span>}
             </div>
           </div>
@@ -828,7 +866,7 @@ function CreatureRow({
               ? 'bg-info/10 text-info-ink'
               : 'bg-moss-green/10 text-brand-ink'
           }`}>
-            {creature.source === 'srd' ? 'SRD' : 'Custom'}
+            {creature.source === 'srd' ? 'SRD' : creature.source?.startsWith('pack:') ? creature.source.slice(5) : 'Custom'}
           </span>
 
           {/* Room for the favourite star: a finger's width on a touch screen. */}
@@ -876,7 +914,7 @@ function CreatureRow({
               )}
               {isPlacing ? 'Placing...' : 'Place on Map'}
             </button>
-            {creature.source !== 'srd' && (
+            {creature.source !== 'srd' && !creature.source?.startsWith('pack:') && (
               <button
                 onClick={(e) => onEdit(e.currentTarget)}
                 className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-cozy border border-moss-green/20 text-brand-ink hover:bg-moss-green/10 transition-colors"
@@ -890,7 +928,7 @@ function CreatureRow({
               className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-cozy border border-moss-green/20 text-stone-gray hover:border-moss-green/40 transition-colors"
               title="Duplicate as custom creature"
             >
-              <Copy className="w-3 h-3" /> Duplicate
+              <Copy className="w-3 h-3" /> Duplicate as custom
             </button>
             {creature.source !== 'srd' && (
               <button
@@ -1061,6 +1099,8 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
   // rating at all, and stores what is typed.
   const model = creatureModel(gameSystem);
   const isFantasyD20 = model === 'fantasyD20';
+  const isShadowdark = model === 'shadowdark';
+  const usesModifiers = isFantasyD20 || isShadowdark;
   const { minScore, maxScore } = statBlockNumberBounds(gameSystem);
   const [level, setLevel] = useState<number | undefined>(sb?.level);
 
@@ -1095,7 +1135,8 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
   // A Fantasy d20 stat block holds attribute modifiers (the token editor writes
   // them, and rolls and the viewer read them); there is no score behind them.
   const [attributeModifiers, setAttributeModifiers] = useState<Record<AbilityKey, number>>(() =>
-    readAttributeModifiers(sb ?? workingStatBlock)
+    isShadowdark ? sb?.attributeModifiers ?? { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 } :
+      readAttributeModifiers(sb ?? workingStatBlock)
   );
 
 
@@ -1111,7 +1152,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
     // carry-forward below sees the current saves and skills. The stat block is
     // named for the campaign's game system, as the creature is.
     const source = withGameSystem({ ...sb, ...proficiencyFields }, gameSystem);
-    const statBlock = buildCreatureStatBlock({ ...source, level, ...(isFantasyD20 ? { attributeModifiers } : {}) }, {
+    const statBlock = buildCreatureStatBlock({ ...source, level, ...(usesModifiers ? { attributeModifiers } : {}) }, {
       ac,
       hpMax,
       speed,
@@ -1232,7 +1273,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
             type="text"
             value={alignment}
             onChange={(e) => setAlignment(e.target.value)}
-            placeholder="neutral evil"
+            placeholder={isShadowdark ? 'Neutral' : 'neutral evil'}
             maxLength={STAT_BLOCK_LIMITS.maxAlignmentLength}
             className="input-cozy w-full text-xs"
           />
@@ -1250,13 +1291,13 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
             className="input-cozy w-full text-xs"
           />
         </div>
-        {isFantasyD20 ? (
+        {usesModifiers ? (
           <div>
             <label className="text-[10px] text-stone-gray block mb-0.5" htmlFor="creature-level">Level</label>
             <input
               id="creature-level"
               type="number"
-              min={-1}
+              min={isShadowdark ? 0 : -1}
               max={30}
               value={level ?? ''}
               onChange={(e) => {
@@ -1311,19 +1352,26 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       </div>
 
       {/* Ability scores, or a Fantasy d20 creature's attribute modifiers */}
-      {isFantasyD20 ? (
+      {usesModifiers ? (
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Attribute Modifiers</label>
+          <label className="text-[10px] text-stone-gray block mb-0.5">{isShadowdark ? 'Creature ability modifiers' : 'Attribute Modifiers'}</label>
+          {isShadowdark && <p className="mb-2 text-xs text-ink-secondary">Enter the signed bonus from the stat block, such as −1, 0 or +2.</p>}
+          {isShadowdark && Object.values(attributeModifiers).some(value => Math.abs(value) >= 8) &&
+            <p role="status" className="mb-2 text-xs text-warning-ink">Check the large modifier. A value of 12 adds +12 to the roll.</p>}
           <div className="grid grid-cols-6 gap-1.5">
             {ABILITY_KEYS.map((ability) => (
               <div key={ability} className="text-center">
-                <label className="text-[8px] font-bold text-brand-ink block">{FANTASY_D20_ATTRIBUTE_LABELS[ability]}</label>
+                <label className="text-[8px] font-bold text-brand-ink block">{isShadowdark ? ability.toUpperCase() : FANTASY_D20_ATTRIBUTE_LABELS[ability]}</label>
                 <input
                   type="number"
+                  aria-label={`${ability} modifier`}
+                  min={-10}
+                  max={20}
                   value={attributeModifiers[ability]}
                   onChange={(e) => {
                     const parsed = parseInt(e.target.value, 10);
-                    setAttributeModifiers((prev) => ({ ...prev, [ability]: Number.isFinite(parsed) ? parsed : 0 }));
+                    const value = Number.isFinite(parsed) ? parsed : 0;
+                    setAttributeModifiers((prev) => ({ ...prev, [ability]: isShadowdark ? Math.max(-10, Math.min(20, value)) : value }));
                   }}
                   className={SCORE_BOX_CLASS}
                 />
@@ -1357,7 +1405,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           above, elsewhere typed as printed. This form had no fields for these
           at all, which is why editing a duplicated SRD creature used to delete
           them. */}
-      <div>
+      {!isShadowdark && <div>
         <label className="text-[10px] text-stone-gray block mb-1">{model === 'printed' ? 'Skills' : <>Saving Throws &amp; Skills</>}</label>
         {model === 'printed' ? (
           <PrintedSkillsEditor
@@ -1394,7 +1442,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
             }
           />
         )}
-      </div>
+      </div>}
 
       {/* Disposition */}
       <div>
@@ -1467,9 +1515,11 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
             {/* Name/description lists — traits, actions, etc. */}
             <NameDescriptionList label="Traits" items={traits} onChange={setTraits} />
             <NameDescriptionList label="Actions" items={actions} onChange={setActions} />
-            <NameDescriptionList label="Bonus Actions" items={bonusActions} onChange={setBonusActions} />
-            <NameDescriptionList label="Reactions" items={reactions} onChange={setReactions} />
-            <NameDescriptionList label="Legendary Actions" items={legendaryActions} onChange={setLegendaryActions} />
+            {!isShadowdark && <>
+              <NameDescriptionList label="Bonus Actions" items={bonusActions} onChange={setBonusActions} />
+              <NameDescriptionList label="Reactions" items={reactions} onChange={setReactions} />
+              <NameDescriptionList label="Legendary Actions" items={legendaryActions} onChange={setLegendaryActions} />
+            </>}
           </div>
         )}
       </div>

@@ -61,8 +61,8 @@ describe('About CozyVTT', () => {
       </MemoryRouter>
     );
 
-    await userEvent.click(screen.getByRole('button', { name: 'About CozyVTT' }));
+    await userEvent.click(screen.getByRole('button', { name: 'About & source' }));
 
-    expect(await screen.findByRole('dialog', { name: 'About CozyVTT' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'About RetroRealm Tabletop' })).toBeInTheDocument();
   });
 });

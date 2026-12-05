@@ -140,6 +140,19 @@ describe('map token validation', () => {
       expect(res.body.message).toMatch(/sightRadius/);
     });
 
+    it('lets only the GM disable and restore a viewpoint without losing its controller or radius', async () => {
+      const created = await place({ controlledBy: playerId, sightRadius: 12, visionEnabled: false });
+      expect(created.status).toBe(201);
+      const token = created.body.token;
+      const path = `/api/campaigns/${campaignId}/maps/${mapId}/tokens/${token.id}`;
+      expect(token.visionEnabled).toBe(false);
+      expect((await player.put(path).send({ visionEnabled: true })).status).toBe(403);
+      expect((await gm.put(path).send({ visionEnabled: 'yes' })).status).toBe(400);
+      const restored = await gm.put(path).send({ visionEnabled: true });
+      expect(restored.status).toBe(200);
+      expect(restored.body.token).toMatchObject({ visionEnabled: true, controlledBy: playerId, sightRadius: 12 });
+    });
+
     it('lets the GM change it, and refuses a player', async () => {
       const created = await place({ controlledBy: playerId, sightRadius: 0 });
       expect(created.status).toBe(201);

@@ -3,9 +3,8 @@
 // ============================================
 //
 // CozyVTT's licence and where its source code is, and the credits the
-// licences of the game rules ask for wherever those rules are used. It does
-// not show the version: the sign-in page is public, and an exact version tells
-// anyone which instances have not taken a fix. The credits are constants/gameContentNotices.ts, word for word.
+// licences of the game rules ask for wherever those rules are used. A downstream operator can opt in to a same-origin source offer for an exact build.
+// The default build keeps its version off the sign-in page. The credits are constants/gameContentNotices.ts, word for word.
 // AboutButton opens it; the dashboard, the profile page, the sign-in page and
 // a campaign's Campaign Info each have one, so the credits can be reached
 // signed in or not, and where the sheets are used.
@@ -16,6 +15,7 @@ import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import NoticeText from '@/components/common/NoticeText';
 import { COZYVTT_ORC_STATEMENTS, GAME_CONTENT_NOTICES, INDEPENDENT_PRODUCT } from '@/constants/gameContentNotices';
+import { useTheme } from '@/contexts/ThemeContext';
 import { cn } from '@/utils/cn';
 
 /** The licence's text, which the window links. */
@@ -46,11 +46,15 @@ interface AboutDialogProps {
 }
 
 export default function AboutDialog({ open, onClose }: AboutDialogProps) {
+  const { logoUrl } = useTheme();
+  const revision = import.meta.env.VITE_SOURCE_REVISION;
+  const release = import.meta.env.VITE_SOURCE_RELEASE;
+  const hasSource = release && typeof revision === 'string' && /^[0-9a-f]{40}$/.test(revision);
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="About CozyVTT"
+      title="About RetroRealm Tabletop"
       icon={Info}
       size="lg"
       footer={
@@ -60,6 +64,19 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
       }
     >
       <div className="space-y-6 text-sm text-ink-secondary">
+        <img src={logoUrl} alt="" className="h-14 w-14 object-contain" />
+        <p>RetroRealm Tabletop is an independently maintained virtual tabletop built upon CozyVTT, originally developed by CheekyChinchilla, with contributions from the CozyVTT community.</p>
+        <a href="https://cozyvtt.com/Player-Guide/" className={LINK_CLASS} target="_blank" rel="noopener noreferrer">CozyVTT player guide</a>
+        {hasSource && (
+          <Part title="Installed release">
+            <p>{release}</p>
+            <p>Source revision <code className="break-all">{revision}</code></p>
+            <a className={LINK_CLASS} href={`/corresponding-source/${revision}.tar.gz`} download>
+              Download Corresponding Source
+            </a>
+            <p>The download includes the build instructions, software license and game content notices.</p>
+          </Part>
+        )}
         <div className="space-y-2">
           {/* The notices the licence asks a program to show: that it may be passed on under the licence, with no warranty, and where the licence is. */}
           <p>
@@ -76,10 +93,12 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
           </p>
           <p>
             <a href={SOURCE_CODE_URL} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
-              Source code
+              Upstream CozyVTT source code
             </a>
           </p>
         </div>
+
+
 
         <div className="space-y-4 border-t border-brand/15 pt-4">
           <p>
@@ -102,7 +121,7 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
           <p className="text-xs">
             The full notices are in{' '}
             <a
-              href={`${SOURCE_CODE_URL}/blob/main/GAME_CONTENT_NOTICES.md`}
+              href={hasSource ? '/corresponding-source/GAME_CONTENT_NOTICES.md' : `${SOURCE_CODE_URL}/blob/main/GAME_CONTENT_NOTICES.md`}
               target="_blank"
               rel="noopener noreferrer"
               className={cn(LINK_CLASS, 'wrap-anywhere')}
@@ -133,7 +152,7 @@ export function AboutButton({ className }: { className?: string }) {
         )}
       >
         <Info className="w-4 h-4" aria-hidden="true" />
-        About CozyVTT
+        About &amp; source
       </button>
       <AboutDialog open={open} onClose={() => setOpen(false)} />
     </>

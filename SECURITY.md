@@ -2,6 +2,12 @@
 
 CozyVTT is a self-hosted virtual tabletop platform. We take security seriously and appreciate responsible disclosure from the community.
 
+## RetroRealm Tabletop prerelease deployment
+
+Use a trusted private LAN for this prerelease. Limit ingress to the intended interface and client subnet. Keep database and backend ports private. The backend server's Engine.IO and Socket.IO adapter resolve `ws` 8.23.1, above the 8.23.0 fix. The frontend lockfile includes `ws` 8.21.3 through the Node transport in Engine.IO Client. The deployed frontend serves static assets and uses the browser WebSocket API. Avoid running that package set as a Node WebSocket client. The supported Engine.IO Client 6.6.8 dependency range still selects the 8.21 series. [WebSocket advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
+
+The backend includes Prisma’s CLI for startup migrations and Prisma Client for database access. Prisma Config 7.10.1 still pins Effect 3.20.0. The publisher fixed the affected template matcher in Effect 3.22.1. The application does not directly decode user input with that matcher. Follow the supported Prisma release line and repeat the migration and regression gates when the pin advances. Development-only dependencies are separate from the server’s runtime transport. This assessment covers the two previously identified advisory families. [Effect advisory](https://github.com/advisories/GHSA-7589-6fvf-x4pw)
+
 ## Supported Versions
 
 Since this software is still considered beta/WIP, support is only given for the latest version. Security patches are only available for the latest version and not back-ported to older versions.
@@ -12,13 +18,13 @@ Self-hosters are responsible for keeping their instances up to date.
 
 **Please do not open a public GitHub issue for security vulnerabilities.** Public disclosure before a fix is available puts every self-hosted instance at risk.
 
-### Preferred — GitHub Private Vulnerability Reporting
+### Private reporting
 
-Use the **"Report a vulnerability"** button on the [Security tab](https://github.com/CheekyChinchilla/CozyVTT/security) of this repository. This creates a private advisory that only repository maintainers can see.
+[Report RetroRealm Tabletop vulnerabilities privately](https://github.com/cdaters/RetroRealm-Tabletop/security/advisories/new). When an issue is confirmed in original CozyVTT, use its upstream [private security channel](https://github.com/CheekyChinchilla/CozyVTT/security).
 
 ### If you cannot use GitHub
 
-If you have no GitHub account, or the button is not there, use the contact form linked under [Become a Collaborator](docs/CONTRIBUTING.md#-become-a-collaborator) in CONTRIBUTING.md to ask for another private way to send the details. Say only that you have a security report; put the details in nothing public and nothing you cannot take back.
+Contact the operator who supplied your installation privately so they can relay the report. Share a description using a disposable test instance and keep account and campaign data private.
 
 ### What to include
 

@@ -64,6 +64,7 @@ const WALL_TYPE_COLORS: Record<WallType, string> = {
   'wall':        'bg-orange-500/20 text-orange-400 border-orange-500/50',
   'door-closed': 'bg-violet-500/20 text-violet-400 border-violet-500/50',
   'door-open':   'bg-green-500/20 text-green-400 border-green-500/50',
+  'door-secret': 'bg-purple-500/20 text-purple-400 border-purple-500/50',
   'door-locked': 'bg-red-500/20 text-red-400 border-red-500/50',
   'window':      'bg-blue-400/20 text-blue-300 border-blue-400/50',
 };
@@ -72,11 +73,12 @@ const WALL_TYPE_LABELS: Record<WallType, string> = {
   'wall':        'Wall',
   'door-closed': 'Door',
   'door-open':   'Open Door',
+  'door-secret': 'Secret door',
   'door-locked': 'Locked',
   'window':      'Window',
 };
 
-const ALL_WALL_TYPES: WallType[] = ['wall', 'door-closed', 'door-open', 'door-locked', 'window'];
+const ALL_WALL_TYPES: WallType[] = ['wall', 'door-closed', 'door-open', 'door-locked', 'door-secret', 'window'];
 
 /** Done, which ends a line or closes a polygon. */
 const FINISH_BUTTON = 'touch-target px-2 py-1.5 rounded text-xs font-medium transition-colors border bg-emerald-600/30 text-emerald-300 border-emerald-500/50 hover:bg-emerald-600/40 disabled:opacity-40 disabled:cursor-not-allowed';

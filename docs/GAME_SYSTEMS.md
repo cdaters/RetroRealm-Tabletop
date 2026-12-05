@@ -5,7 +5,7 @@
 
 This guide explains how to add a new tabletop game system to CozyVTT end to end. It names the files, the functions you extend and the reference systems to copy from, as the code ships them.
 
-CozyVTT currently ships three systems you can choose: **5E**, **Fantasy d20** and **Horror d100**. Adding another system means touching a fixed set of registration points, all listed in the [Full checklist](#full-checklist). There is no plugin loader and no config file. Most of those points are `switch` statements with a `default` branch, so neither the compiler nor the tests point you at them: work through the checklist.
+CozyVTT currently ships four systems you can choose in this local fork: **5E**, **Fantasy d20**, **Horror d100** and **Shadowdark RPG**. Adding another system means touching a fixed set of registration points, all listed in the [Full checklist](#full-checklist). There is no plugin loader and no config file. Most of those points are `switch` statements with a `default` branch, so neither the compiler nor the tests point you at them: work through the checklist.
 
 ---
 
@@ -273,6 +273,7 @@ in `frontend/src/utils/rules/initiative.ts` (duplicated at
 | **5E** | `d20 +` Dexterity modifier `+ initiativeBonus`; `2d20kh1` in place of the d20 when `initiativeAdvantage` is true, unless the sheet records disadvantage (below) | `roll` |
 | **Fantasy d20** | `d20 +` the stat named by `initiative.usedStat` — Perception by default, or a skill the GM calls for | `roll` |
 | **Horror d100** | **No roll.** Combatants are ranked in DEX order, highest first | `fixed` |
+| **Shadowdark RPG** | `d20 +` the character's Dexterity modifier. The GM can arrange the resulting order clockwise for the table. | `roll` |
 | Flexible / unknown | Nothing to derive | `null` — caller falls back to `1d20` |
 
 Two consequences worth understanding before changing this code:
@@ -337,7 +338,7 @@ Eight places, all plain conditionals with a fallback:
 | `npc-stat-blocks/StatBlockViewer.tsx` | Which read-only stat block renderer |
 | `utils/npcRolls.ts` (`buildNpcRolls`) | What can be rolled. A system with no case is treated as 5E and offered d20 rolls; `HORROR_D100` returns nothing |
 | `utils/rollModes.ts` | Advantage-equivalent labels, and whether the system has one (the roll pickers and a character sheet's **Roll mode** and roll menu) |
-| `utils/rules/initiative.ts` (`resolveStatBlockInitiative`) | A creature's initiative: 5E's from its Dexterity, a flat d20 in any other system or for a stat block labelled with a system other than the campaign's |
+| `utils/rules/initiative.ts` (`resolveStatBlockInitiative`) | A creature's initiative: 5E derives it from the creature's Dexterity score. Shadowdark uses the printed Dexterity modifier. If the resolver has no matching data or system, the caller uses its fallback. |
 | `utils/conditions.ts` (`conditionsOffered`, `effectsOffered`) | The conditions the token editor lists; none for a system with no case, where the GM types their own |
 | `MapCanvas.tsx` (`coneRule`) | A cone template's shape: Fantasy d20's quarter circle, 5E's in every other system |
 
@@ -840,6 +841,8 @@ The editor calls `onSave(data, showToast?, tokenImageUrl?)`, and the host saves:
 
 ---
 
+**Shadowdark.** The native viewer and editor use the shared sheet tabs, header contrast helpers and roll hook. Ancestry abilities, class abilities, talents and acquired features have separate optional fields. Manual gear slots and HP remain authoritative. The private instance library uses one revision-checked database row after the first GUI edit, with the operator manifest as the initial catalog. Campaign GMs select from approved packs. Content discovery is available only for an editable record and the server rechecks browser selections on save. Snapshot JSON is portable across installations. GM-only creature pack entries enter the shared Creature Library as campaign-scoped native stat blocks. Deterministic IDs make repeated imports additive. Sheet selectors never enumerate these entries. See [Shadowdark browser content selection](SHADOWDARK.md#browser-content-selection).
+
 ## Step 10: Register the sheet
 
 A sheet is opened in three places, and each names every system. None fails to compile without yours: the two windows fall back to the Flexible sheet, and the router to the read-only sheet described below.
@@ -894,7 +897,7 @@ does not derive fabricates numbers that look authoritative.
 3. **Editor branches.** The token editor's form (`StatBlockEditor.tsx`) and the Creature Library's (`CreatureForm` in `CreatureLibrary.tsx`) both branch on `creatureModel` in `npc-stat-blocks/creatureModel.ts`, whose default is 5E's. A system that prints its numbers and has no rating can join `printed`: no rating, the scores stored as typed under the names `scoreLabel` gives them, and skills typed in `PrintedSkillsEditor.tsx`. A system that needs other fields (a Level in place of a Challenge Rating, modifiers in place of scores) needs a model of its own and a branch in both forms. Add new fields to `NpcStatBlock` as **optional**, and to `backend/src/validators/statBlock.ts`; never repurpose an existing field, since a campaign can switch systems and the data has to survive.
 4. **Proficiency editor.** If saves and skills are derived, model it on `ProficiencyEditor.tsx`. If they are printed, model it on `FantasyD20ProficiencyEditor.tsx`, which computes nothing on purpose.
 5. **Roll mode labels.** The entries in `utils/rollModes.ts` from [Step 11](#step-11-rolls-initiative-and-hit-points) serve the creature pickers too.
-6. **Initiative.** `resolveStatBlockInitiative` in `utils/rules/initiative.ts` (two copies) derives a creature's initiative for 5E only; any other creature rolls a flat d20, as does a stat block whose own `gameSystem` names a system other than the campaign's. Extend it if your stat blocks hold what initiative is worked out from.
+6. **Initiative.** `resolveStatBlockInitiative` in `utils/rules/initiative.ts` (two copies) reads a 5E creature's Dexterity score or a Shadowdark creature's printed Dexterity modifier. If the stat block belongs to another system or lacks the necessary data, the resolver returns `null`. The server may use a GM-supplied expression, or falls back to a flat d20. Extend it if your stat blocks provide the information needed for initiative.
 7. **Conditions.** To list the system's conditions in the token editor, add a case to `conditionsOffered` (and to `effectsOffered`, if the system has effects) in `frontend/src/utils/conditions.ts`, with a two-letter code for each in `CONDITION_ABBREVIATIONS`, and add the list to the names `utils/__tests__/conditions.test.ts` checks the codes against. Without it the GM types each condition by hand.
 8. **Area templates.** A cone is drawn Fantasy d20's way in a Fantasy d20 campaign and 5E's in every other (`coneRule` in `MapCanvas.tsx`). Add your system there if its cones differ.
 

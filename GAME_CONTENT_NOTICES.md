@@ -66,6 +66,12 @@ Its example characters also take the document's professions, wealth levels, two 
 
 The arrangement of the sheet, its titled story notes, its era, residence and birthplace fields, the boxes that hold possessions, contacts and wealth (the names the examples put in them are the document's), and the Original values it keeps for a character made before version 1.7.0 are not taken from that document, and the ORC License does not cover them. The code that holds them is CozyVTT's, under the AGPL-3.0.
 
+## Shadowdark RPG support (local fork)
+
+RetroRealm Tabletop is an independent product published under the Shadowdark RPG Third-Party License and is not affiliated with The Arcane Library, LLC. Shadowdark RPG © 2023 The Arcane Library, LLC.
+
+The original sheet records player-entered character and creature data. Rules references are to the core rulebook, pp. 15, 33–35, 39, 44, 88–89, 189 and 269.
+
 ## CozyVTT's own material
 
 These statements complete the two ORC notices above, as the ORC License asks.

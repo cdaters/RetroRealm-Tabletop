@@ -71,7 +71,7 @@ interface Kept {
 
 /** The database's enums that hold a game system or the GM, with the values each holds now. */
 const ENUMS: Array<{ enumName: string; values: readonly string[]; expected: readonly string[] }> = [
-  { enumName: 'GameSystem', values: Object.values(GameSystem), expected: ['FIFTH_EDITION', 'FANTASY_D20', 'HORROR_D100'] },
+  { enumName: 'GameSystem', values: Object.values(GameSystem), expected: ['FIFTH_EDITION', 'FANTASY_D20', 'HORROR_D100', 'SHADOWDARK'] },
   { enumName: 'CampaignRole', values: Object.values(CampaignRole), expected: ['GM', 'PLAYER', 'SPECTATOR'] },
   { enumName: 'MessageType', values: Object.values(MessageType), expected: ['PLAYER', 'GM', 'SYSTEM', 'DICE_ROLL', 'CHARACTER_ACTION', 'WHISPER'] },
   { enumName: 'DrawingAudience', values: Object.values(DrawingAudience), expected: ['ALL', 'GM'] },
@@ -166,12 +166,13 @@ describe('the names stored data and the wire use', () => {
 });
 
 describe('the values older versions stored and sent', () => {
-  it('are read as the game systems the database holds now, each one', () => {
-    expect(Object.values(LEGACY_GAME_SYSTEMS).sort()).toEqual([...SUPPORTED_GAME_SYSTEMS].sort());
+  it('map older values to supported game systems', () => {
+    expect(SUPPORTED_GAME_SYSTEMS).toEqual(expect.arrayContaining(Object.values(LEGACY_GAME_SYSTEMS)));
     for (const [old, now] of Object.entries(LEGACY_GAME_SYSTEMS)) {
       expect(normaliseGameSystem(old)).toBe(now);
       expect(normaliseGameSystem(now)).toBe(now);
     }
+    for (const system of SUPPORTED_GAME_SYSTEMS) expect(normaliseGameSystem(system)).toBe(system);
   });
 
   it('leave no system as none and anything else for the caller to refuse', () => {
@@ -267,7 +268,10 @@ describe('the template names the web client sends', () => {
 
   it('are read for each game system and for a character with none', () => {
     expect([...bySystem.keys()].sort()).toEqual([...SUPPORTED_GAME_SYSTEMS].sort());
-    for (const names of bySystem.values()) expect(names.length).toBeGreaterThanOrEqual(2);
+    for (const [system, names] of bySystem) {
+      if (system === GameSystem.SHADOWDARK) expect(names).toEqual(['blank']);
+      else expect(names.length).toBeGreaterThanOrEqual(2);
+    }
     expect(flexible.length).toBeGreaterThanOrEqual(2);
   });
 

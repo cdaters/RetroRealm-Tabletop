@@ -16,6 +16,7 @@ import {
   fifthEditionCharacterDataSchema,
   fantasyD20CharacterDataSchema,
   HorrorD100SheetSchema,
+  shadowdarkCharacterDataSchema,
   flexibleCharacterDataSchema,
 } from '../index';
 import { walkSheetSchema } from '../../../__tests__/helpers/sheetSchemaWalk';
@@ -39,6 +40,7 @@ describe('every text field on a sheet', () => {
     // converted, kept on every save, and never taken from a request. It holds
     // text copied from an older sheet, so it has no limit of its own.
     ['HORROR_D100', HorrorD100SheetSchema.omit({ converted: true })],
+    ['SHADOWDARK', shadowdarkCharacterDataSchema],
     ['Flexible', flexibleCharacterDataSchema],
   ] as Array<[string, z.ZodType]>)('has a length limit in %s', (_system, schema) => {
     expect(unboundedStrings(schema, '')).toEqual([]);

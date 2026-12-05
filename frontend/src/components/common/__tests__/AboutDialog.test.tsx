@@ -50,9 +50,9 @@ const addressesIn = (line: string) =>
 /** Opens the window from its button; returns both. */
 async function openAbout() {
   render(<AboutButton />);
-  const opener = screen.getByRole('button', { name: 'About CozyVTT' });
+  const opener = screen.getByRole('button', { name: 'About & source' });
   await userEvent.click(opener);
-  const dialog = await waitForDialogFocus(screen.getByRole('dialog', { name: 'About CozyVTT' }));
+  const dialog = await waitForDialogFocus(screen.getByRole('dialog', { name: 'About RetroRealm Tabletop' }));
   return { opener, dialog };
 }
 
@@ -64,7 +64,7 @@ describe('the About CozyVTT window', () => {
   it("lists each game system's credit lines under the system's name", async () => {
     const { dialog } = await openAbout();
 
-    expect(GAME_CONTENT_NOTICES).toHaveLength(3);
+    expect(GAME_CONTENT_NOTICES).toHaveLength(4);
     for (const { system, lines } of GAME_CONTENT_NOTICES) {
       const part = within(dialog).getByRole('region', { name: system });
       expect(lines.length).toBeGreaterThan(0);
@@ -89,7 +89,21 @@ describe('the About CozyVTT window', () => {
 
     expect(within(dialog).getByRole('link', { name: 'GNU Affero General Public License v3.0' }))
       .toHaveAttribute('href', 'https://www.gnu.org/licenses/agpl-3.0.html');
-    expect(within(dialog).getByRole('link', { name: 'Source code' })).toHaveAttribute('href', SOURCE_CODE_URL);
+    expect(within(dialog).getByRole('link', { name: 'Upstream CozyVTT source code' })).toHaveAttribute('href', SOURCE_CODE_URL);
+  });
+
+  it('offers the matching local archive when the operator supplies a release and exact revision', async () => {
+    const revision = '1234567890abcdef1234567890abcdef12345678';
+    vi.stubEnv('VITE_SOURCE_RELEASE', 'Workshop candidate');
+    vi.stubEnv('VITE_SOURCE_REVISION', revision);
+    try {
+      const { dialog } = await openAbout();
+      expect(within(dialog).getByText(revision)).toBeVisible();
+      expect(within(dialog).getByRole('link', { name: 'Download Corresponding Source' }))
+        .toHaveAttribute('href', `/corresponding-source/${revision}.tar.gz`);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   // The notices the AGPL-3.0 asks a program with a user interface to show:
@@ -197,6 +211,6 @@ describe('the About CozyVTT window', () => {
 
   it('is a button a finger can hit', () => {
     render(<AboutButton />);
-    expect(screen.getByRole('button', { name: 'About CozyVTT' })).toHaveClass('touch-target');
+    expect(screen.getByRole('button', { name: 'About & source' })).toHaveClass('touch-target');
   });
 });

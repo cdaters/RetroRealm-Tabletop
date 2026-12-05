@@ -30,6 +30,7 @@ describe('POST /api/campaigns/:campaignId/maps/:id/tokens with a characterId', (
   let otherPlayerId: string;
   let characterId: string;
   let strayCharacterId: string;
+  let player: ReturnType<typeof request.agent>;
   let gm: ReturnType<typeof request.agent>;
 
   beforeAll(async () => {
@@ -41,6 +42,8 @@ describe('POST /api/campaigns/:campaignId/maps/:id/tokens with a characterId', (
 
     const playerUser = await createTestUser({ displayName: 'Controller Player' });
     playerId = playerUser.id;
+    player = request.agent(app);
+    await player.post('/api/auth/login').send({ email: playerUser.email, password: TEST_PASSWORD }).expect(200);
     await prisma.campaignMembership.create({ data: { userId: playerId, campaignId, role: 'PLAYER', characterIds: [] } });
     characterId = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Aldra', data: {} } })).id;
 
@@ -78,6 +81,68 @@ describe('POST /api/campaigns/:campaignId/maps/:id/tokens with a characterId', (
 
   const create = (body: Record<string, unknown>) =>
     gm.post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens`).send({ name: 'Aldra', position: { x: 1, y: 1 }, type: 'player', ...body });
+
+  it('links, reassigns and unlinks the same player token with its original state and burning light', async () => {
+    const { body: { token } } = await create({
+      controlledBy: otherPlayerId, hp: { current: 3, max: 8, temp: 1 }, rotation: 90,
+      sightRadius: 6, conditions: ['Hidden'], obscured: true, initiative: 4, notes: 'Synthetic note',
+    }).expect(201);
+    const clock = await prisma.lightClock.create({ data: { campaignId, remainingMs: 3600000, deadline: new Date(Date.now()+3600000) } });
+    const lights = [{ id: 'fixture-light', enabled: true, x: 50, y: 50, brightRadius: 6, dimRadius: 6,
+      color: '#ffcc66', management: { tokenId: token.id, clockId: clock.id, revision: 1, fuel: { durationMs: 3600000 } } }];
+    await prisma.map.update({ where: { id: mapId }, data: { lights } });
+    const replacement = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Second sheet', data: {} } });
+    const url = `/api/campaigns/${campaignId}/maps/${mapId}/tokens/${token.id}`;
+    const change = (from: string | null, to: string | null) => gm.put(url).send({ characterLink: { from, to } });
+    const results = await Promise.all([change(null, characterId), change(null, replacement.id)]);
+    expect(results.map(r => r.status).sort()).toEqual([200,409]);
+    const first = results.find(r => r.status === 200)!.body.token;
+    expect(first).toEqual({ ...token, characterId: first.characterId });
+    const next = first.characterId === characterId ? replacement.id : characterId;
+    expect((await change(first.characterId, next).expect(200)).body.token).toEqual({ ...token, characterId: next });
+    expect((await change(next, null).expect(200)).body.token).toEqual(token);
+    expect((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).lights).toEqual(lights);
+    expect(await prisma.lightClock.findUniqueOrThrow({ where: { id: clock.id } })).toEqual(clock);
+  });
+
+  it('refuses a controller, foreign sheet, incompatible system, absent owner, and non-player token', async () => {
+    const { body: { token } } = await create({ controlledBy: playerId }).expect(201);
+    const url = `/api/campaigns/${campaignId}/maps/${mapId}/tokens/${token.id}`;
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+    const link = (to: string) => ({ characterLink: { from: null, to } });
+    await player.put(url).send(link(characterId)).expect(403);
+    await gm.put(url).send(link(strayCharacterId)).expect(400);
+    const wrong = await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Wrong system', gameSystem: 'SHADOWDARK', data: {} } });
+    await gm.put(url).send(link(wrong.id)).expect(400);
+    await create({ characterId: wrong.id }).expect(400);
+    const departed = await createTestUser({ displayName: 'Former member' });
+    try {
+      const former = await prisma.character.create({ data: { userId: departed.id, campaignId, name: 'Former sheet', data: {} } });
+      await gm.put(url).send(link(former.id)).expect(400);
+      await create({ characterId: former.id }).expect(400);
+    } finally { await cleanupUsers([departed.id]); }
+    const npc = await create({ type: 'npc' }).expect(201);
+    await gm.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${npc.body.token.id}`).send(link(characterId)).expect(400);
+  });
+
+  it.each(['FIFTH_EDITION', 'FANTASY_D20', 'HORROR_D100', 'SHADOWDARK', null] as const)(
+    'preserves placement and retrospective association for %s', async (gameSystem) => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { gameSystem } });
+      try {
+        const sheet = await prisma.character.create({ data: { userId: playerId, campaignId, gameSystem, name: 'Compatible sheet', data: {} } });
+        const placed = await create({ characterId: sheet.id }).expect(201);
+        expect(placed.body.token.controlledBy).toBe(playerId);
+        const { body: { token } } = await create({}).expect(201);
+        const url = `/api/campaigns/${campaignId}/maps/${mapId}/tokens/${token.id}`;
+        const linked = await gm.put(url).send({ characterLink: { from: null, to: sheet.id } }).expect(200);
+        expect(linked.body.token).toEqual({ ...token, characterId: sheet.id });
+        const unlinked = await gm.put(url).send({ characterLink: { from: sheet.id, to: null } }).expect(200);
+        expect(unlinked.body.token).toEqual(token);
+      } finally {
+        await prisma.campaign.update({ where: { id: campaignId }, data: { gameSystem: null } });
+      }
+    },
+  );
 
   it("is controlled by the character's owner when no controller is given", async () => {
     const res = await create({ characterId });

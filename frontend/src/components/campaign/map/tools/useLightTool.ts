@@ -1,3 +1,4 @@
+import { isManagedLight } from '../managedLighting';
 // ============================================
 // The GM's light tools: Place drops a light with the panel's settings where
 // the map is clicked, and Select picks the nearest light up to edit it or
@@ -9,19 +10,21 @@
 
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { LightSource } from '@/types/walls';
-import type { LightToolMode, LightPlacementDefaults } from '@/components/campaign/GmLightControls';
+import { DEFAULT_LIGHT_PLACEMENT, type LightToolMode, type LightPlacementDefaults } from '@/components/campaign/GmLightControls';
 import { randomId } from '@/utils/uuid';
 import { TOO_MANY_LIGHTS_MESSAGE } from '@/constants/mapLimits';
 import type { OwnEdits } from '../ownEdits';
 import { answeredWithin, atLightCap, refusalIn, WALL_LIGHT_ANSWER_TIMEOUT_MS } from '../wallLightCaps';
 import type { MapLayer } from '../useRenderLoop';
 import type { MapControls, MapTool, PointerAt, ToolSocketSource } from './types';
+import { SHADOWDARK_LIGHT_PRESETS, presetRadius } from '../shadowdarkLighting';
 
 interface UseLightToolArgs {
   isGM: boolean;
   /** A player-view preview hides the light markers, so Select stays idle. */
   previewing: boolean;
   mapId: string | undefined;
+  shadowdarkScale: number | null;
   lightMode: LightToolMode;
   setLightMode: (mode: LightToolMode) => void;
   lightSources: LightSource[];
@@ -39,13 +42,29 @@ interface UseLightToolArgs {
 }
 
 export function useLightTool({
-  isGM, previewing, mapId, lightMode, setLightMode, lightSources, setLightSources, lightSourcesRef,
+  isGM, previewing, mapId, shadowdarkScale, lightMode, setLightMode, lightSources, setLightSources, lightSourcesRef,
   socket, ownEdits, mapControls, rightPanActiveRef, markDirty, refuse,
 }: UseLightToolArgs) {
   const [selectedLightId, setSelectedLightId] = useState<string | null>(null);
-  const [lightPlacementDefaults, setLightPlacementDefaults] = useState<LightPlacementDefaults>({
-    brightRadius: 4, dimRadius: 8, color: '#ffcc66',
-  });
+  const [standardDefaults, setStandardDefaults] = useState(DEFAULT_LIGHT_PLACEMENT);
+  const [shadowdarkDraft, setShadowdarkDraft] = useState<{
+    mapId: string | undefined;
+    scale: number;
+    defaults: LightPlacementDefaults;
+  } | null>(null);
+  // Only placement settings follow the scale. Lights already on the map
+  // keep their stored grid radii, including lights with two different radii.
+  let lightPlacementDefaults = standardDefaults;
+  if (shadowdarkScale !== null) {
+    const radius = presetRadius(SHADOWDARK_LIGHT_PRESETS[0].feet, shadowdarkScale) ?? DEFAULT_LIGHT_PLACEMENT.brightRadius;
+    lightPlacementDefaults = shadowdarkDraft?.mapId === mapId && shadowdarkDraft?.scale === shadowdarkScale
+      ? shadowdarkDraft.defaults
+      : { ...DEFAULT_LIGHT_PLACEMENT, brightRadius: radius, dimRadius: radius };
+  }
+  const setLightPlacementDefaults = (defaults: LightPlacementDefaults) => {
+    if (shadowdarkScale === null) setStandardDefaults(defaults);
+    else setShadowdarkDraft({ mapId, scale: shadowdarkScale, defaults });
+  };
   // Drag-to-move state for lights in select mode: the light, and where it
   // stood when it was picked up, to put it back if the drag is cancelled.
   const draggingLightRef = useRef<{ id: string; startX: number; startY: number } | null>(null);
@@ -99,6 +118,7 @@ export function useLightTool({
       let closest: LightSource | null = null;
       let closestDist = Infinity;
       for (const l of lightSources) {
+        if (isManagedLight(l)) continue;
         const dx = mapPx.x - l.x;
         const dy = mapPx.y - l.y;
         const d = Math.sqrt(dx * dx + dy * dy);
@@ -130,10 +150,10 @@ export function useLightTool({
     // Commit light drag-to-move
     up() {
       if (!draggingLightRef.current) return;
-      const dragId = draggingLightRef.current.id;
+      const { id: dragId, startX, startY } = draggingLightRef.current;
       draggingLightRef.current = null;
       const movedLight = lightSourcesRef.current.find((l) => l.id === dragId);
-      if (movedLight) {
+      if (movedLight && (shadowdarkScale === null || movedLight.x !== startX || movedLight.y !== startY)) {
         const socketInstance = socket?.getSocket();
         if (socketInstance && mapId) {
           socketInstance.emit('light:update', ownEdits.tag({ mapId, light: movedLight }));

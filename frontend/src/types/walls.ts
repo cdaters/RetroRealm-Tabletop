@@ -8,7 +8,7 @@
 
 // ── Wall Segments ─────────────────────────────────────────────────────────────
 
-export type WallType = 'wall' | 'door-closed' | 'door-open' | 'door-locked' | 'window';
+export type WallType = 'wall' | 'door-closed' | 'door-open' | 'door-locked' | 'door-secret' | 'window';
 
 export interface WallSegment {
   id: string;   // UUID, assigned on creation
@@ -63,3 +63,47 @@ export interface LightSource {
   color: string;        // hex color e.g. '#ffcc66' (warm amber default)
   enabled: boolean;     // toggle without deleting (extinguished torch)
 }
+
+/** Managed source configuration and its local fuel budget when unlit. */
+export interface LightManagement {
+  inventoryItem?: true;
+  name: string;
+  tokenId: string | null;
+  plane: 'token' | 'spirit';
+  revision: number;
+  fuel?: {
+    durationMs: number;
+    remainingMs: number;
+    reusable: boolean;
+    clockId: string | null;
+  };
+}
+
+/** A map light as seen by the GM. Clock data is sampled, never stored on the map. */
+export interface ManagedLight extends LightSource {
+  management: LightManagement;
+  clock?: LightClockSnapshot;
+}
+
+export interface LightClockSnapshot {
+  id: string;
+  deadline: number | null;
+  remainingMs: number;
+  revision: number;
+  shared: boolean;
+  serverTime: number;
+}
+
+type LightCommandTarget = { lightId: string; revision: number; clockRevision?: number };
+type LightFuelSetup = { durationMs: number; reusable: boolean };
+
+export type LightManagementCommand =
+  | { action: 'create'; light: LightSource; name: string; tokenId: string; fuel?: LightFuelSetup }
+  | { action: 'adopt'; lightId: string; name: string; tokenId: string | null; fuel?: LightFuelSetup }
+  | (LightCommandTarget & (
+      | { action: 'edit'; name: string; light: LightSource }
+      | { action: 'attach'; tokenId: string }
+      | { action: 'emit'; enabled: boolean }
+      | { action: 'ignite'; mode: 'independent' | 'shared' | 'fresh' }
+      | { action: 'drop' | 'pause' | 'resume' | 'douse' | 'replace' | 'refuel' | 'remove' }
+    ));

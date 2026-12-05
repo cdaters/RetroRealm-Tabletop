@@ -1,7 +1,9 @@
 <!-- This file holds material under the ORC License, beside CozyVTT's own text under the AGPL-3.0. -->
 <!-- See GAME_CONTENT_NOTICES.md for the notice and credits. -->
 
-# CozyVTT User Guide
+# RetroRealm Tabletop User Guide
+
+[Join a campaign](PLAYER_GUIDE.md#accepting-a-campaign-invitation) or [create one for your group](GM_GUIDE.md#creating-and-managing-campaigns). If you host the table, see [Deployment](DEPLOYMENT.md) for setup.
 
 Welcome to CozyVTT — your cozy, self-hosted virtual tabletop for adventuring with friends. Whether you're rolling dice across a dungeon crawl or weaving stories through the astral plane, CozyVTT keeps everyone at the same table, no matter where they are.
 
@@ -146,6 +148,8 @@ Within a campaign you have one of three roles. Whoever creates a campaign is its
 ---
 
 ## The Dashboard
+
+On RetroRealm Tabletop, **Characters** holds individual sheets. **Character Templates** holds reusable starting sheets shared on the instance. Choose **Use** on a template to create a character with an independent inventory. Open the native Shadowdark sheet to play on a phone or desktop. For a guided or random starting sheet, select Shadowdark and open **Build a Shadowdark character**. The blank manual sheet is available without installing content. See the [native guide](SHADOWDARK.md).
 
 After logging in, the **Dashboard** is your home base. From here you can see everything happening across your campaigns at a glance.
 
@@ -492,6 +496,10 @@ The read-only sheet shows the same things, and at the table a click on a charact
 **A character made before version 1.7.0** was converted when your instance was upgraded, when the sheet was rebuilt on the open d100 rules. Each characteristic was divided by 5, with APP becoming CHA; hit points and power points were worked out again, keeping the damage taken and the points spent; maximum Sanity was worked out from Knowledge (Blasphemous Lore), and current Sanity came down to it where it was higher; every skill the rebuilt sheet lists kept its value under the skill it became (Locksmith under Fine Manipulation, Psychology under Insight, Natural World under Knowledge (Natural History)); Art/Craft, Charm, Intimidate and Survival went under **Own Skills** where you had used them (a value other than the starting one, a specialisation, a note or a tick) and otherwise left the sheet; the Luck score became the Luck roll at five times POW; MOV became 10; and each filled box of the old Backstory tab became a note on the Story tab, as did the character's talents, its long-term insanity tick and the notes under Luck. Nothing was thrown away: at the bottom of the Story tab, **Original values** lists what the character held before, every old skill value and the old Sanity numbers among them. It is shown to the character's owner and the campaign's GM, and cannot be changed. A value the rebuilt sheet had no place for, such as a specialisation typed on a skill that takes none, is listed there under **Kept as written**, exactly as it was typed; copy it to where it belongs, for example into a note on the Story tab. Most characters have nothing under that heading, and then it is not shown. Check the character over, and set any value you want different.
 
 *Screenshot pending — Horror d100 character sheet.*
+
+#### Shadowdark RPG
+
+The local fork offers a dedicated blank sheet with ability modifiers, gear slots, currency, and spellcasting checks, plus custom creature stat blocks. See the [Shadowdark guide](SHADOWDARK.md).
 
 #### Flexible System
 
@@ -893,20 +901,7 @@ CozyVTT theming works in two layers:
 - **Custom theme builder** — primary, accent, background, and text colors; complementary shades derived automatically. The picker shows a live **Readability** check with the contrast ratio of each key text/background pair, flagging anything below the 4.5:1 minimum, and CozyVTT adjusts text shades automatically where it can
 Changes preview live as you configure them.
 
-**Custom branding (logo, mascot, favicon)** is not part of the Appearance panel yet. The instance
-already honours custom images — they appear on the login page and across the app, system-wide
-regardless of each user's theme — but there is no upload screen, so a self-hoster sets them by
-**replacing the default images** in `frontend/public/` (`default-logo.png`, `default-mascot.png`,
-`favicon-32.png`, `favicon-192.png`, and for the home-screen icon `apple-touch-icon.png`, 180 by
-180 pixels, and `icon-512.png`, 512 by 512) and rebuilding. The name under the home-screen icon is
-`name` and `short_name` in `frontend/public/manifest.webmanifest`.
-
-The branding settings on `PUT /api/admin/settings` name a path this instance serves, such as
-`/default-logo.png`. An address on another website is refused: it would have every visitor's
-browser contact that site before they have even signed in, and the app only displays images it
-serves itself.
-
-An admin upload UI is on the roadmap — see [Future Features](FUTURE_FEATURES.md).
+**Instance name and artwork.** Set the name during setup or in **Admin Panel → Settings**. Custom logos, browser favicons and mascots apply to everyone using that instance. Use [the developer guide](DEVELOPMENT.md#customizing-instance-artwork) to set artwork paths through the administrator API or change the built-in files.
 
 ---
 
@@ -1007,13 +1002,13 @@ Click **Sign Out** in the Danger Zone section, or **Logout** at the top of the d
 
 ## Credits
 
-CozyVTT's three game systems draw on rules their publishers released under open licences, and those licences ask for a credit wherever the rules are used. **About CozyVTT** shows those credits, with CozyVTT's own licence, its no-warranty notice and a link to its source code.
+RetroRealm Tabletop includes the original CozyVTT systems and native Shadowdark support. The credits identify their publishers and applicable notices. **About & source** shows those credits, with CozyVTT's own licence, its no-warranty notice and a link to its source code.
 
-To open it, click **About CozyVTT**:
+Choose **About & source** to open **About RetroRealm Tabletop**. When the host provides an exact release archive, **Download Corresponding Source** appears under the release label and revision.
 
 | Where | What you see |
 |---|---|
-| The dashboard | At the foot of the page, under your campaigns |
+| The dashboard | In the dashboard header, beside Refresh |
 | Your **Profile & Settings** page | At the foot of the page, under **Danger Zone** |
 | The sign-in page | Under the sign-in form, so it can be read without an account |
 | A campaign | At the foot of the **Campaign Info** panel, under **Your role** (on a phone, in **Party**) |
@@ -1024,7 +1019,7 @@ The full notices are in [GAME_CONTENT_NOTICES.md](../GAME_CONTENT_NOTICES.md), w
 
 The Creature Library also credits the SRD 5.1 at its foot while it may show SRD material: when it lists an SRD creature, in its list or under **Favorites**, or any creature on an instance that holds SRD creatures, since a copy of one is marked only **Custom**.
 
-If you host CozyVTT for other people, leave **About CozyVTT** where they can open it; [the hardening checklist](DEPLOYMENT.md#hardening-checklist) says why.
+If you host CozyVTT for other people, leave **About & source** where they can open it; [the hardening checklist](DEPLOYMENT.md#hardening-checklist) says why.
 
 ---
 

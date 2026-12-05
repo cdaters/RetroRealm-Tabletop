@@ -30,6 +30,7 @@ interface SheetTabsProps<Id extends string> {
   onSelect: (id: Id) => void;
   /** The header colour, a CSS colour, drawn as the open tab's underline. */
   underline: string;
+  compact?: boolean;
 }
 
 const tabId = (id: string, tab: string) => `${id}-tab-${tab}`;
@@ -40,7 +41,7 @@ export function sheetTabPanel(id: string, active: string) {
   return { role: 'tabpanel', id: panelId(id), 'aria-labelledby': tabId(id, active) } as const;
 }
 
-export function SheetTabs<Id extends string>({ id, tabs, active, onSelect, underline }: SheetTabsProps<Id>) {
+export function SheetTabs<Id extends string>({ id, tabs, active, onSelect, underline, compact = false }: SheetTabsProps<Id>) {
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     const target = tabKeyTarget(event.key, index, tabs.length);
@@ -51,7 +52,7 @@ export function SheetTabs<Id extends string>({ id, tabs, active, onSelect, under
   };
 
   return (
-    <div data-sheet-tabs role="tablist" aria-label="Sheet sections" className="flex flex-wrap gap-1 border-b-2 border-ink/10 bg-ink/5 px-4">
+    <div data-sheet-tabs role="tablist" aria-label="Sheet sections" className={`flex flex-wrap gap-1 border-b-2 border-ink/10 bg-ink/5 ${compact ? "px-2 sm:px-4" : "px-4"}`}>
       {tabs.map(({ id: tab, label, icon: Icon }, index) => {
         const isActive = tab === active;
         return (
@@ -66,7 +67,7 @@ export function SheetTabs<Id extends string>({ id, tabs, active, onSelect, under
             tabIndex={isActive ? 0 : -1}
             onClick={() => onSelect(tab)}
             onKeyDown={(event) => onKeyDown(event, index)}
-            className={`flex items-center gap-2 px-4 py-3 font-medium transition-colors ${
+            className={`flex items-center py-3 font-medium transition-colors ${compact ? "min-h-11 gap-1.5 px-2.5 sm:gap-2 sm:px-4" : "gap-2 px-4"} ${
               isActive ? 'text-ink border-b-2 -mb-0.5 bg-paper' : 'text-ink-secondary hover:text-ink hover:bg-ink/10'
             }`}
             style={isActive ? { borderBottomColor: underline } : undefined}

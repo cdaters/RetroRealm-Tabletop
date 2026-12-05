@@ -1,3 +1,5 @@
+import { loadLightClocks } from '../../services/lightClocks';
+import { lightsForPlayerSight } from '../../utils/spirit-layer';
 // ============================================
 // Wall handlers: wall:add / wall:remove / wall:update / walls:replace /
 // walls:request
@@ -18,6 +20,9 @@ import {
 import { mapEditLimiter, MAP_EDITS_PER_SECOND, TOO_MANY_MAP_EDITS_MESSAGE, limiterKey, stateRequestAllowed, resendSightAfterChange, loadFogState, FogTooLargeError } from '../shared';
 import { emitNewestState } from '../outgoingQueue';
 import { toJson } from '../../utils/prisma-json';
+import { canReachDoor, REACH_REFUSED } from '../../utils/movement';
+import { seesCurrentPlane } from '../../utils/spirit-layer';
+import { readTokens } from '../../utils/prisma-json';
 import { canReadMap, canToggleDoor } from '../../services/permissions';
 import { wallOutsideMap, WALL_OUTSIDE_MAP_MESSAGE } from '../../validators/maps';
 import { withMapsLocked } from '../../utils/mapTokens';
@@ -81,7 +86,7 @@ async function doorSightFor(
   const spiritVisible = await getSpiritVisibility(campaignId, userId);
   return playerSightOnLitMap(
     filterTokensByRole(map.tokens, role ?? 'PLAYER', spiritVisible, userId), viewerIdFor(role, userId), map.wallSegments,
-    map.width, map.height, map.gridSize, map.lights, map.globalIllumination
+    map.width, map.height, map.gridSize, lightsForPlayerSight(map, await loadLightClocks([map]), spiritVisible), map.globalIllumination
   );
 }
 
@@ -223,7 +228,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
         // a prepared map is the GM's until they switch to it.
         const map = await tx.map.findUnique({
           where: { id: mapId },
-          select: { ...EXTENT, wallSegments: true, lightingEnabled: true, fogEnabled: true, fogData: true, campaign: { select: { currentMapId: true } } },
+          select: { ...EXTENT, tokens: true, feetPerSquare: true, doorReachFeet: true, wallSegments: true, lightingEnabled: true, fogEnabled: true, fogData: true, campaign: { select: { currentMapId: true, spiritLayerEnabled: true } } },
         });
         if (!map || map.campaignId !== campaignId || !canReadMap(role, mapId, map.campaign.currentMapId)) {
           return { refused: 'Map not found' };
@@ -256,6 +261,12 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
           // door in the dark, and also asked before the lock.
           if (map.fogEnabled && !doorBesideRevealedFog(door, map)) {
             return { refused: 'You cannot see that door', current: door };
+          }
+          if (map.doorReachFeet !== null && map.doorReachFeet !== undefined) {
+            const tokens = readTokens(map.tokens);
+            const plane = seesCurrentPlane(role ?? 'PLAYER', map.campaign.spiritLayerEnabled, tokens, userId) ? 'spirit' : 'token';
+            if (!tokens.some(t => t.visible && t.layer === plane && t.controlledBy === userId &&
+                canReachDoor(map, t, door, map.doorReachFeet!))) return { refused: REACH_REFUSED, current: door };
           }
           const targetType = sent.type;
           const currentType = existing[idx].type;

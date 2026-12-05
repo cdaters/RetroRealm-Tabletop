@@ -42,11 +42,20 @@ UI icons are provided by [Lucide](https://lucide.dev/), licensed under the ISC L
 
 ## Pictures
 
-The pictures in the repository are CozyVTT's own artwork: its logo, its mascot and the app's icons. None came from a game publisher.
+The RetroRealm Tabletop logo and complementary artwork are by RetroRealm. Original CozyVTT branding is credited to CheekyChinchilla and the upstream contributors.
+
+- `assets/branding/d20-retrorealm-tabletop-logo-flame.png`
+- `assets/branding/d20-retrorealm-tabletop-logo-flame.svg`
+- `assets/branding/d20-retrorealm-tabletop-logo-flame.webp`
+- `assets/branding/d20-retrorealm-tabletop-logo.png`
+- `assets/branding/d20-retrorealm-tabletop-logo.svg`
+- `assets/branding/d20-retrorealm-tabletop-logo.webp`
 
 - `assets/default-logo.png` and `frontend/public/default-logo.png`: the logo
 - `frontend/public/default-mascot.png`: the mascot
 - `frontend/public/favicon-32.png`, `frontend/public/favicon-192.png`, `frontend/public/icon-512.png` and `frontend/public/apple-touch-icon.png`: the app's icons, which a browser shows in a tab or on a home screen
+
+- `assets/screenshots/emberwheel-hero.png` and `assets/screenshots/native-sheet.png` show RetroRealm Tabletop running the original fictional Emberwheel Cistern demonstration. The dungeon map is AI-generated.
 
 ## Campaign Export/Import Libraries
 

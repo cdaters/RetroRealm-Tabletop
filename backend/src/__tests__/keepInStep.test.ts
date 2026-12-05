@@ -1134,6 +1134,8 @@ describe('the character sheets, as the schemas take them and the frontend types 
       typeModule: `${types}/game-systems/fantasyD20`, typeExport: 'FantasyD20CharacterData' },
     { label: 'Horror d100', schemaModule: `${schemas}/horrorD100Sheet.schema`, schemaExport: 'HorrorD100SheetSchema',
       typeModule: `${types}/game-systems/horrorD100Sheet`, typeExport: 'HorrorD100Sheet' },
+    { label: 'Shadowdark RPG', schemaModule: `${schemas}/shadowdark.schema`, schemaExport: 'shadowdarkCharacterDataSchema',
+      typeModule: `${types}/game-systems/shadowdark`, typeExport: 'ShadowdarkCharacterData' },
     { label: 'Flexible', schemaModule: `${schemas}/flexible.schema`, schemaExport: 'flexibleCharacterDataSchema',
       typeModule: `${types}/flexible-character-sheet`, typeExport: 'FlexibleCharacterData' },
   ]);

@@ -17,6 +17,7 @@ import {
   fifthEditionCharacterDataSchema,
   fantasyD20CharacterDataSchema,
   HorrorD100SheetSchema,
+  shadowdarkCharacterDataSchema,
   flexibleCharacterDataSchema,
 } from '../index';
 import { unboundedLists } from '../../../__tests__/helpers/sheetSchemaWalk';
@@ -39,6 +40,7 @@ describe('every list on a sheet', () => {
     // converted, kept on every save, and never taken from a request. It holds
     // lists copied from an older sheet, so it has no limit of its own.
     ['HORROR_D100', HorrorD100SheetSchema.omit({ converted: true })],
+    ['SHADOWDARK', shadowdarkCharacterDataSchema],
     ['Flexible', flexibleCharacterDataSchema],
   ] as Array<[string, z.ZodType]>)('has a count limit in %s', (_system, schema) => {
     expect(unboundedLists(schema)).toEqual([]);

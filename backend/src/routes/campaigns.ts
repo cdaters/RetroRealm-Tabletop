@@ -1,3 +1,4 @@
+import { listCampaignPacks, setCampaignPacks } from '../game-systems/shadowdark/libraryHandlers';
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { AuthenticatedRequest, NOT_A_MEMBER_MESSAGE } from '../middleware/rbac';
@@ -55,6 +56,9 @@ import path from 'path';
 import fsp from 'fs/promises';
 import { resendDrawings } from '../services/mapDrawings';
 const router = Router();
+
+router.get('/:campaignId/shadowdark-sources', campaignGM, listCampaignPacks);
+router.put('/:campaignId/shadowdark-sources', campaignGM, setCampaignPacks);
 
 /**
  * What a campaign member's account carries wherever a membership is sent:

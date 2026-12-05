@@ -13,7 +13,7 @@ export const WallSegmentSchema = z.object({
   y1: CoordinateSchema,
   x2: CoordinateSchema,
   y2: CoordinateSchema,
-  type: z.enum(['wall', 'door-closed', 'door-open', 'door-locked', 'window']),
+  type: z.enum(['wall', 'door-closed', 'door-open', 'door-locked', 'door-secret', 'window']),
 });
 
 /**

@@ -1,7 +1,9 @@
 <!-- This file holds material under the ORC License, beside CozyVTT's own text under the AGPL-3.0. -->
 <!-- See GAME_CONTENT_NOTICES.md for the notice and credits. -->
 
-# CozyVTT GM Guide
+# RetroRealm Tabletop GM Guide
+
+[Create a campaign](#creating-a-campaign), [invite your players](#inviting-players), and [add a map](#adding-maps-to-your-campaign). You can [pair a second screen](#pairing-a-dedicated-tabletop-display) to show what the party sees.
 
 So you're running the show as the game master, the GM for short. Welcome to the GM side of CozyVTT — where you get all the tools to build worlds, set the atmosphere, and guide your players through whatever story you have waiting for them.
 
@@ -460,7 +462,9 @@ The token's picture turns, or its letter when it has no picture. Its rings, hit 
 
 The map updates immediately for everyone at the table — no one needs to refresh. This changes only that one token; to change the image every future placement uses, edit the creature template instead (see [Creature Token Images](#creature-token-images)).
 
-A player's character carries a token picture of its own, on its sheet. When its player changes it, every token of that character follows, except in a campaign where they are a spectator. When you change it, with **Edit Character Sheet** from the roster's right-click menu, only the character's tokens on the maps of campaigns you run change; tokens it left in a campaign someone else runs keep their picture.
+A character's sheet supplies the default portrait when placed from the roster. A token still showing the previous portrait follows a sheet portrait change in campaigns the editor may update. A different token picture stays on that token. A player editing their own portrait cannot repaint tokens in a campaign where they are a spectator. A GM editing another person's sheet can repaint its following tokens in campaigns they run.
+
+In **Edit Token → Linked character sheet**, choose a campaign character or **No linked sheet**. This works on player tokens across the four game systems and Flexible campaigns. The sheet's owner must belong to this campaign and the systems must match. Multiple tokens may represent the same sheet. Each token keeps its controller, art, map position, conditions, notes, initiative, light sources and fuel. When sheet HP is available, its value takes precedence on the map. Unlinking reveals the token's previous standalone HP. Roster placement and **View Character Sheet** work as before.
 
 #### Saving an Image to a Creature Template
 
@@ -1306,7 +1310,7 @@ Fog is drawn over the map in each player's browser, so everything under it has a
 | What | What they receive |
 |---|---|
 | **The map picture** | The whole picture, fogged areas included. |
-| **Tokens** | Every token on the plane they are on that is not **hidden**, fog or no fog. With dynamic lighting on, only the tokens their own characters can see. Never your token notes or stat blocks, a creature's hit points only when its HP bar is on, and an obscured token only as a shape. |
+| **Tokens** | Every token on the plane they are on that is not **hidden**, fog or no fog. With dynamic lighting on, only the tokens their own characters can see. An obscured token appears as a shape to other players. A visible creature can show that it is down with its HP bar hidden. Players see the HP totals when the bar is on or they control the creature. Token notes and stat blocks stay with the GM. |
 | **Walls, windows and doors** | Every one, because their browser works out what their characters can see from them. Each door arrives open or closed. A **locked** door arrives as an ordinary closed door, so the lock is not given away, and locking or unlocking a closed door sends them nothing at all, whether you change one door or a whole selection with **Change type**; a player who tries it is told it is locked. |
 | **Lights** | Every light that is on: where it is, how far it reaches and its colour. A light you have switched off is not sent until you switch it on, and adding, moving or deleting one that is off sends them nothing at all, **Clear All** included when every light left is off. |
 | **Fog** | Only which squares are revealed to them. |
@@ -1593,7 +1597,7 @@ Two practical consequences when you are building a map:
 
 1. Open the **Lights** panel among the GM tool panels at the top right of the map
 2. Click **Place**, then click on the map to drop a light
-3. Choose a **preset** (Candle, Torch, Lamp, Lantern, Campfire) or dial in custom bright and dim radii
+3. Choose a preset or set a radius. The usual controls offer Candle, Torch, Lamp, Lantern and Campfire with separate Bright and Dim sliders. [Shadowdark uses one radius and its own presets](SHADOWDARK.md#map-lighting).
 4. Pick a color from the palette, or type a hex colour such as `#ff9933` (the `#` is optional); it applies once all six digits are in
 
 Players see the result straight away: a creature a new light shows appears on their screens, and one left in the dark when a light is moved, switched off or removed disappears. Opening or closing a door works the same way. With dynamic lighting on, a player can open or close only a door one of their characters can see, and with fog of war on only a door beside a square you have revealed to them; spectators cannot open or close doors at all.
@@ -1611,6 +1615,19 @@ Players see the result straight away: a creature a new light shows appears on th
 Switch to **Select** mode to click on a light. You can then drag it to reposition, adjust its radii and color, untick **Enabled** to put it out (an extinguished torch), or click **Delete Light**. Press **Esc** to put the light tool away.
 
 > **Tip:** The GM always sees light icons on the map. Toggle **Preview Player View** to see how the bright/dim zones actually look to players; the icons are hidden there, as they are for players.
+
+#### Carried lights and timers
+
+Right-click or long-press a token and choose **Manage Light Sources**. You can also open **Lights → Manage light sources**. Add a light to a player, creature or object token. A standalone token can carry multiple sources, including when its player uses a sheet on paper. To add a timer to a fixed light, place it as usual and then choose **Manage** beside it in the list.
+
+- **Ignite** starts a timed source. **Pause clock** holds the remaining time and leaves the light shining. **Resume clock** restarts consumption. A shared clock pauses or resumes for all its lights.
+- **Douse** puts a source out. The source keeps unused fuel when **Save unused fuel when doused** is selected. **Cover** stops the light while the clock keeps running. **Refuel** loads an empty reusable source. **Replace fuel** discards any remaining supply and loads a fresh one.
+- **Drop** leaves a source at the holder's center. Choose another token for **Pick up** or **Transfer**. These actions preserve the source's clock and fuel. Moving a token to another map brings its lights along. Duplicating a token leaves the lights with the original. Removing a holder leaves its sources at the last position, off and with any fuel spent.
+- A hidden or obscured carrier casts no light for players. Carried light follows the holder's plane. A dropped source keeps the plane it was on when dropped. Players receive the light geometry for their view. Countdown and source controls are GM-only.
+
+Timers keep running through combat, browser closures, breaks and server downtime. Pause explicitly before a break if your table wants to save fuel. The [Shadowdark settings](SHADOWDARK.md#real-time-light-clocks) offer a shared clock and a fresh clock for the group.
+
+CozyVTT campaign archives preserve managed lights and their links when their tokens are included. The imported copy starts with timed sources paused at the export's remaining time. A whole-instance backup preserves absolute deadlines. Universal VTT files include fixed material-plane light geometry. Timed fixed lights come in switched off. Carried lights, spirit-plane lights and timer state stay in CozyVTT.
 
 ### Previewing the Player View
 
@@ -1796,3 +1813,52 @@ If you're on a shared CozyVTT instance, coordinate with your platform administra
 *For player-perspective features, see the [Player Guide](PLAYER_GUIDE.md).*
 
 *For general platform features, see the [User Guide](USER_GUIDE.md).*
+
+
+## Shadowdark character templates and content
+
+Use the native Shadowdark sheet to prepare a Character Template with manual values or administrator-approved content references. The template uses the personal source profile and is visible to other instance users. In Campaign Settings → General, select approved sources and confirm them for the campaign. Administrators import packs and approve browser sharing under Admin → Shadowdark. Saved references remain readable when their source changes. See [browser content selection](SHADOWDARK.md#browser-content-selection).
+
+Use the Inventory tab of a template to add equipment or link a handwritten row. Characters created from it receive independent copies of its inventory.
+
+In a Shadowdark campaign, open the Creature Library and choose **Import Shadowdark creatures** to add missing creatures from an enabled local pack. Use the source and level filters to find them. Duplicate a source entry to make your own version.
+
+### Starting Shadowdark characters and equipment
+
+Use **Character Templates → New Template → Shadowdark RPG** to prepare a level-zero replacement or level-one starter. Choose **Build a Shadowdark template**, review the sheet and confirm publication. Your table can copy it from Character Templates. Configure personal sources for templates and campaign sources for characters being created directly in a campaign. **Equipment lights** on a linked token lets its controller manage verified supplies. The GM can adjudicate uncertain transfers and choose the campaign clock policy. [Shadowdark creation and equipment](SHADOWDARK.md#building-a-character-or-template)
+
+### Preparing a Shadowdark session
+
+<a id="preparing-a-downstream-shadowdark-session"></a>
+
+Choose the campaign’s approved packs in **Campaign Settings**. Open the **Creature Library** to import the enabled source and duplicate a creature before customizing it. Put a player token on the active map, open **Edit Token**, choose **Linked character sheet**, and assign the campaign player who will control it. Linking a sheet and granting control are distinct decisions. Test one ability check and one equipment action from an ordinary player's view.
+
+Keep using **Manage Light Sources** for a GM light on a standalone token. Use **Equipment lights** for a linked inventory. Existing handwritten gear requires explicit adoption. The regular player account on a second screen sees the player-filtered map using its assigned token and vision. To show what the whole party can see, use the display described under [Pairing a dedicated tabletop display](#pairing-a-dedicated-tabletop-display). Capture a full instance backup when deployed equipment lights must survive recovery. A campaign export alone omits them.
+
+### Choosing which tokens provide sight
+
+In the token Quick Editor, open **Sight** and clear **Use this token for vision** for a mount, familiar or unconscious character. A disabled token stays assigned to its controller and can still carry a light. On a dynamically lit map its position no longer reveals nearby creatures, doors or terrain. Re-enable sight to use its saved darkvision radius again. Existing tokens provide sight by default.
+
+### Pairing a dedicated tabletop display
+
+On the current campaign map, open **Tabletop display** in the map toolbar. Choose **Create replacement display link** and open the private link on the tabletop computer. A separate browser profile keeps the existing tabletop player account available for ordinary play. Pairing takes no character ownership and grants no ability to move, roll, edit or operate doors. A replacement link invalidates the previous link. **Revoke display access** ends presentation.
+
+Use **Present my view** to send the current center and zoom once. **Follow my pan and zoom** keeps the screen aligned while you move around the current map. You can also fit the map, center on a selected token, or follow the visible party. A map switch resets a camera position from the previous map. Visible player-type tokens on the party plane contribute sight, including unassigned paper-character tokens. Hide a token or disable its vision to remove its viewpoint. An obscured token contributes no party viewpoint.
+
+The screen receives redacted map artwork. Its visit remembers only terrain it actually displayed. A manual fog change or different map invalidates that memory. A browser may discard memory when storage is full. Use the display controls to toggle light countdowns, token names, permitted HP and conditions, or initiative. Fullscreen and Hide leave room for the map. The existing player view continues to use its individual vision and campaign permissions.
+
+When pairing a display on your LAN, open the GM’s browser using the table’s LAN address. Keep the revocable pairing link private. A full-instance backup preserves the pairing and camera settings. After moving a campaign to another instance by campaign export, pair the display again.
+
+### Player movement and door reach
+
+Open **Edit Map → Player movement** to enable wall collision, set a door interaction distance, or use both. Existing maps start with unrestricted movement and door distance. Closed and locked doors, windows and walls stop the moving token's entire footprint. An open doorway admits a token that fits. For long or intricate routes, put the token down at intermediate turns. A refused drop restores the current visible map. The GM can move a piece across a barrier for teleportation or a ruling.
+
+Door reach is measured in map feet from the controlled token's footprint to the door. Zero allows contact. Five feet is an optional table setting. The token must have a clear approach, and fog, darkness and locks still apply. Exploration continues to use the accepted destination.
+
+In the wall tool, choose **Secret door** to draw a concealed passage. Players see an ordinary solid wall. To reveal it to the party, select the segment and change its type to Closed or Locked. The normal visibility and reach rules then apply. A Universal VTT export represents an undiscovered door as a solid wall.
+
+### Give a roster character to a player
+
+In the character's roster menu, choose **Give character to a player**, select a current player, and choose **Offer character**. The recipient accepts or declines in the campaign roster. An offer expires after 24 hours. Making another offer for the same character replaces the previous one. If someone edits the sheet before acceptance, review it and make a fresh offer.
+
+Acceptance preserves the sheet, portrait reference, inventory, linked token identities and running light clocks. Unassigned linked tokens and those controlled by the old owner pass to the recipient. Deliberate third-party controllers keep their assignments. The GM can offer a character only in its assigned campaign. Resolve links to another campaign before a handoff.

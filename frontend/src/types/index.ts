@@ -839,6 +839,7 @@ export type CharacterData =
   | import('./game-systems').FifthEditionCharacterData
   | import('./game-systems').FantasyD20CharacterData
   | import('./game-systems').HorrorD100Sheet
+  | import('./game-systems').ShadowdarkCharacterData
   // A character with no game system stores a flexible sheet here. The union
   // omitted it, so `Character.data` never admitted a shape it demonstrably
   // holds — invisible while the flexible editor's props were `any`.
@@ -873,6 +874,8 @@ export interface CampaignMap {
   globalIllumination?: boolean;
   /** Explored areas are remembered per player. Absent on older payloads means on. */
   explorationEnabled?: boolean;
+  wallsBlockMovement?: boolean;
+  doorReachFeet?: number | null;
   lights?: import('./walls').LightSource[];
   createdAt: string;
   updatedAt: string;
@@ -895,6 +898,8 @@ export interface Token {
   type:        TokenType;
   disposition: TokenDisposition | null;
   hp:          TokenHp | null;
+  /** Projected independently of HP totals for visible downed creatures. */
+  downed?: boolean;
   showHpBar:   boolean;
   /** The GM's notes. Never sent to players (tokenSentTo), so absent for them. */
   notes?:      string | null;
@@ -905,6 +910,8 @@ export interface Token {
    * noticed. Decides what the server sends, so only the GM may change it.
    */
   sightRadius?: number;
+  /** A placed token supplies sight unless the GM explicitly disables it. */
+  visionEnabled?: boolean;
   /** Display mode: pog (circular + border), top-down (circular, no border), full-art (rectangular, alpha). Default: pog */
   displayMode?: TokenDisplayMode;
   /** NPC stat block — populated when placing from creature library or entered manually. */
@@ -1270,6 +1277,8 @@ export interface UpdateMapRequest {
   fogEnabled?: boolean;
   globalIllumination?: boolean;
   explorationEnabled?: boolean;
+  wallsBlockMovement?: boolean;
+  doorReachFeet?: number | null;
 }
 
 // Token
@@ -1294,6 +1303,7 @@ export interface CreateTokenRequest {
   initiative?: number | null;
   /** Darkvision in grid squares; 0 = none. GM only on update. */
   sightRadius?: number | null;
+  visionEnabled?: boolean;
   /** Display mode: pog, top-down or full-art. Default: pog */
   displayMode?: TokenDisplayMode;
   /** NPC stat block, when placing from the creature library or moving a token that has one. */
@@ -1305,6 +1315,7 @@ export interface CreateTokenRequest {
 }
 
 export interface UpdateTokenRequest {
+  characterLink?: { from: string | null; to: string | null };
   name?: string;
   imageUrl?: string;
   position?: Position;
@@ -1324,6 +1335,7 @@ export interface UpdateTokenRequest {
   initiative?: number | null;
   /** Darkvision in grid squares; 0 = none. GM only on update. */
   sightRadius?: number | null;
+  visionEnabled?: boolean;
   displayMode?: TokenDisplayMode;
   statBlock?: NpcStatBlock | null;
   creatureTemplateId?: string | null;
@@ -1355,6 +1367,7 @@ export interface TokenMoveEvent {
 }
 
 export interface TokenMoveEndEvent {
+  path?: { x: number; y: number }[];
   tokenId: string;
   mapId: string; // Required - server validates map belongs to authenticated campaign
   x: number;

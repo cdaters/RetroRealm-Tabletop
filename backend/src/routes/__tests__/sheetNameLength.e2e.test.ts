@@ -36,6 +36,7 @@ const systems: Array<[SupportedGameSystem, string]> = [
   [GameSystem.FIFTH_EDITION, 'characterName'],
   [GameSystem.FANTASY_D20, 'characterName'],
   [GameSystem.HORROR_D100, 'characterName'],
+  [GameSystem.SHADOWDARK, 'characterName'],
 ];
 
 describe.each(systems)('a %s sheet', (gameSystem, field) => {

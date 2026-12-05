@@ -26,6 +26,11 @@ export function walkSheetSchema(
     }
     return;
   }
+  if (schema instanceof z.ZodTuple) {
+    schema.def.items.forEach((item, index) => walkSheetSchema(item as z.ZodType, `${path}[${index}]`, visit));
+    if (schema.def.rest) throw new Error(`${path}: variable-length tuple needs a count limit`);
+    return;
+  }
   if (schema instanceof z.ZodArray) {
     walkSheetSchema(schema.element as z.ZodType, `${path}[]`, visit);
     return;
@@ -50,6 +55,8 @@ export function walkSheetSchema(
   }
   if (
     schema instanceof z.ZodString ||
+    schema instanceof z.ZodUUID ||
+    schema instanceof z.ZodNumberFormat ||
     schema instanceof z.ZodNumber ||
     schema instanceof z.ZodBoolean ||
     schema instanceof z.ZodEnum ||
@@ -69,7 +76,7 @@ export function unboundedLists(schema: z.ZodType, path = ''): string[] {
   walkSheetSchema(schema, path, (node, at) => {
     if (!(node instanceof z.ZodArray)) return;
     const capped = (node.def.checks ?? []).some(
-      (check) => (check._zod.def as { check?: string }).check === 'max_length'
+      (check) => ['max_length', 'length_equals'].includes(check._zod.def.check)
     );
     if (!capped) found.push(at);
   });

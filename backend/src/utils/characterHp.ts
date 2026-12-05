@@ -27,6 +27,8 @@ export function extractCharacterHp(
     case 'FIFTH_EDITION':
     case 'FANTASY_D20':
       return readHp(record(data.hp), false);
+    case 'SHADOWDARK':
+      return readHp(record(data.hp), true);
     case 'HORROR_D100':
       // Horror d100 keeps hit points in a block of their own, and has no
       // temporary hit points.

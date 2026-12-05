@@ -30,7 +30,7 @@ export function getModeLabels(gameSystem: string | null): Record<RollMode, strin
 
 /** Whether the system rolls a d20 twice for advantage or disadvantage, so the selector is shown. */
 export function systemSupportsAdvantage(gameSystem: string | null): boolean {
-  return gameSystem === 'FIFTH_EDITION' || gameSystem === 'FANTASY_D20';
+  return gameSystem === 'FIFTH_EDITION' || gameSystem === 'FANTASY_D20' || gameSystem === 'SHADOWDARK';
 }
 
 /**

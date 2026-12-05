@@ -11,7 +11,8 @@ import { withinCeiling } from '../shared';
 import { toJson } from '../../utils/prisma-json';
 import { canRollDice } from '../../services/permissions';
 import { campaignSockets } from '../utils';
-import { DiceRollSchema } from '../../validators/dice';
+import { controlledAbilityRoll } from '../../services/controlledAbilityRoll';
+import { ControlledAbilityCheckSchema, DiceRollSchema } from '../../validators/dice';
 import { ackFrom, refuseRequest } from '../ack';
 
 export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): void {
@@ -44,12 +45,22 @@ export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): v
 
       // The labels are stored with the roll and sent to every member, so
       // they are bounded here (validators/dice.ts).
-      const parsed = DiceRollSchema.safeParse(data);
+      const campaignId = socket.campaignId;
+      const parsed = data && typeof data === 'object' && 'kind' in data
+        ? ControlledAbilityCheckSchema.safeParse(data)
+        : DiceRollSchema.safeParse(data);
       if (!parsed.success) {
         refuse(parsed.error.issues[0]?.message ?? 'Dice expression required');
         return;
       }
-      const { expression, characterName, purpose, secret } = parsed.data;
+      const request = 'kind' in parsed.data
+        ? await controlledAbilityRoll(campaignId, socket.userId!, parsed.data)
+        : parsed.data;
+      if (!request || socket.campaignId !== campaignId) {
+        refuse('This ability check is unavailable for this token.');
+        return;
+      }
+      const { expression, characterName, purpose, secret } = request;
 
       // Validate expression syntax (without rolling)
       try {
@@ -80,7 +91,7 @@ export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): v
       // Secret rolls are marked but still saved for GM oversight and dispute resolution
       const diceRoll = await prisma.diceRoll.create({
         data: {
-          campaignId: socket.campaignId,
+          campaignId,
           userId: socket.userId!,
           expression,
           result: rollResult.total,
@@ -130,7 +141,7 @@ export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): v
 
         // SECURITY: Also send to GM(s) for audit/oversight
         // Follows Spirit Layer pattern: GMs see everything, players see filtered
-        for (const s of await campaignSockets(io, socket.campaignId)) {
+        for (const s of await campaignSockets(io, campaignId)) {
           const authedSocket = s as unknown as AuthenticatedSocket;
           // Send to GMs only (excluding the original roller if they're GM)
           if (authedSocket.role === 'GM' && authedSocket.userId !== socket.userId) {
@@ -143,7 +154,7 @@ export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): v
         }
       } else {
         // Normal roll - broadcast to all campaign members
-        io.to(socket.campaignId).emit('dice.rolled', rollData);
+        io.to(campaignId).emit('dice.rolled', rollData);
       }
       ack?.({ ok: true, id: diceRoll.id });
 

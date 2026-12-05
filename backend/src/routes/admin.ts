@@ -1,3 +1,4 @@
+import { listPacks, importPack, setPackPolicy } from '../game-systems/shadowdark/libraryHandlers';
 // ============================================
 // Admin Routes
 //
@@ -103,6 +104,10 @@ const router = Router();
 
 // All admin routes require authentication + admin role
 router.use(requireAuth, requireAdmin);
+
+router.get('/shadowdark-library', listPacks);
+router.post('/shadowdark-library/import', importPack);
+router.put('/shadowdark-library/policy', setPackPolicy);
 
 // ============================================
 // Helpers

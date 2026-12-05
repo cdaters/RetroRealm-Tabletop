@@ -17,6 +17,7 @@ import Button from '@/components/ui/Button';
 
 // Lazy-loaded pages — each becomes its own JS chunk so the browser only downloads
 // code for the page the user actually visits.
+const TabletopPage = lazy(() => import('@/pages/TabletopPage'));
 const LoginPage           = lazy(() => import('@/pages/auth/LoginPage'));
 const RegisterPage        = lazy(() => import('@/pages/auth/RegisterPage'));
 const ForgotPasswordPage  = lazy(() => import('@/pages/auth/ForgotPasswordPage'));
@@ -37,7 +38,7 @@ const AdminPage        = lazy(() => import('@/pages/AdminPage'));
 
 function MascotImage({ className = '' }: { className?: string }) {
   const { mascotUrl } = useTheme();
-  return <img src={mascotUrl} alt="CozyVTT" className={`object-contain ${className}`} />;
+  return <img src={mascotUrl} alt="" className={`object-contain ${className}`} />;
 }
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
@@ -82,6 +83,7 @@ function App() {
         <Routes>
           {/* Public Routes */}
           <Route path="/" element={<WelcomePage />} />
+          <Route path="/tabletop/:id" element={<TabletopPage />} />
           <Route path="/setup" element={<SetupWizardPage />} />
           <Route path="/auth/login" element={<LoginPage />} />
           <Route path="/auth/register" element={<RegisterPage />} />
@@ -185,6 +187,7 @@ function App() {
 }
 
 function WelcomePage() {
+  const { appearance } = useTheme();
   const { authenticated } = useAuth();
   const navigate = useNavigate();
   const [registrationAllowed, setRegistrationAllowed] = useState(false);
@@ -231,7 +234,7 @@ function WelcomePage() {
         </div>
         <div>
           <h1 className="text-4xl font-bold text-brand-ink font-heading text-shadow-soft">
-            CozyVTT
+            {appearance?.instanceName?.trim() || 'RetroRealm Tabletop'}
           </h1>
           <p className="mt-2 text-warm-gray">
             A self-hosted Virtual Tabletop for cozy, narrative-driven campaigns

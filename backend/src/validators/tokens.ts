@@ -34,6 +34,12 @@ export const TOKEN_DISPLAY_MODES = ['pog', 'top-down', 'full-art'] as const;
  */
 export const TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE = 'The token image must be a token picture from the asset library.';
 
+/** Compare the binding the GM saw before replacing it on the same token. */
+export const CharacterLinkSchema = z.strictObject({
+  from: z.uuid().nullable(),
+  to: z.uuid().nullable(),
+});
+
 export const TokenSizeSchema = z.object({
   width: z.number().int().min(1).max(10),
   height: z.number().int().min(1).max(10),
@@ -123,6 +129,7 @@ export type TokenShapes = {
   metadata?: Record<string, unknown>;
   statBlock?: unknown;
   sightRadius?: number | null;
+  visionEnabled?: boolean;
   obscured?: boolean;
   position?: z.infer<typeof TokenPositionSchema>;
   rotation?: number;
@@ -184,6 +191,10 @@ export function validateTokenShapes(
   const sightRadius = check('sightRadius', TokenSightRadiusSchema, true);
   if ('failed' in sightRadius) return { ok: false, message: sightRadius.failed };
   value.sightRadius = sightRadius.parsed;
+
+  const visionEnabled = check('visionEnabled', z.boolean());
+  if ('failed' in visionEnabled) return { ok: false, message: visionEnabled.failed };
+  if (visionEnabled.parsed !== undefined) value.visionEnabled = visionEnabled.parsed ?? undefined;
 
   const obscured = check('obscured', z.boolean());
   if ('failed' in obscured) return { ok: false, message: obscured.failed };

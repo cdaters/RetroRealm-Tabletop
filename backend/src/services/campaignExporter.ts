@@ -1,3 +1,6 @@
+import { exportManagedLights } from './lightArchives';
+import { loadLightClocks } from './lightClocks';
+import { legacyLights } from '../utils/mapLights';
 /**
  * Campaign Export Service
  * Builds a .cozyvtt ZIP archive containing all campaign data:
@@ -186,6 +189,8 @@ export async function prepareCampaignExport(
   // 3. Build map data and register map assets
   const mapDataArray: Array<Record<string, unknown>> = [];
   let totalTokenCount = 0;
+  const lightClocks = await loadLightClocks(campaign.maps);
+  const lightExportTime = Date.now();
 
   for (const map of campaign.maps) {
     const imageRef = await registerAsset(map.imageUrl);
@@ -230,7 +235,8 @@ export async function prepareCampaignExport(
       fogEnabled: map.fogEnabled,
       globalIllumination: map.globalIllumination,
       explorationEnabled: map.explorationEnabled,
-      lights: map.lights || [],
+      lights: legacyLights(map.lights),
+      managedLights: exportManagedLights(map, lightClocks, includeTokens, lightExportTime),
     });
   }
 

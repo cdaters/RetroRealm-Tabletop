@@ -71,7 +71,7 @@ describe('tokenSentTo', () => {
   const token = {
     id: 't1', name: 'Goblin', imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 },
     layer: 'token' as const, visible: true, controlledBy: 'user-a', rotation: 0, conditions: [], metadata: {},
-    notes: 'secretly a mimic', statBlock: { ac: 15 }, hp, showHpBar: false, sightRadius: 12, obscured: false,
+    notes: 'secretly a mimic', statBlock: { ac: 15 }, hp, showHpBar: false, sightRadius: 12, visionEnabled: false, obscured: false,
   };
 
   it('never carries the notes or the stat block', () => {
@@ -86,6 +86,15 @@ describe('tokenSentTo', () => {
     expect(tokenSentTo(token, true).hp).toEqual(hp);
     expect(tokenSentTo(token, false)).not.toHaveProperty('hp');
     expect(tokenSentTo({ ...token, showHpBar: true }, false).hp).toEqual(hp);
+  });
+
+  it('derives downed without exposing the hit points or trusting a supplied marker', () => {
+    const downed = { ...token, hp: { ...hp, current: 0 } };
+    expect(tokenSentTo(downed, false)).toHaveProperty('downed', true);
+    expect(tokenSentTo(downed, false)).not.toHaveProperty('hp');
+    expect(tokenSentTo({ ...token, downed: true }, false)).not.toHaveProperty('downed');
+    expect(tokenSentTo({ ...downed, characterId: 'linked' }, false)).not.toHaveProperty('downed');
+    expect(tokenSentTo({ ...downed, visible: false }, false)).not.toHaveProperty('downed');
   });
 
   it('carries darkvision to the controller only', () => {
@@ -123,7 +132,7 @@ describe('tokenSentTo', () => {
     }
     expect(Object.keys(tokenSentTo(everything, true)).sort()).toEqual([...PLAYER_TOKEN_FIELDS].sort());
     expect(Object.keys(tokenSentTo(everything, false)).sort()).toEqual(
-      PLAYER_TOKEN_FIELDS.filter((f) => f !== 'sightRadius' && f !== 'creatureTemplateId').sort()
+      PLAYER_TOKEN_FIELDS.filter((f) => f !== 'sightRadius' && f !== 'visionEnabled' && f !== 'creatureTemplateId').sort()
     );
   });
 

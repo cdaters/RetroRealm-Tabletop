@@ -1,3 +1,4 @@
+import { readShadowdarklings } from './shadowdarklingsImport';
 /**
  * Character Export/Import Utilities
  *
@@ -89,6 +90,8 @@ export function validateImportedCharacter(data: unknown): {
 
   // Check for cozyVttVersion
   if (!candidate.cozyVttVersion) {
+    const external = readShadowdarklings(data);
+    if (external) return external;
     return { valid: false, error: 'Missing cozyVttVersion field' };
   }
 

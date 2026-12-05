@@ -1,3 +1,4 @@
+import type { ImportedLightClocks } from './lightArchives';
 /**
  * Campaign Import Service
  * Securely imports a .cozyvtt archive into a new campaign.
@@ -881,6 +882,7 @@ export async function importCampaign(
           let mapCount = 0;
           let tokenCount = 0;
           let firstMapId: string | null = null;
+          const lightClocks: ImportedLightClocks = new Map();
           for (let i = 0; i < manifestData.mapCount; i++) {
             const mapEntry = directory.files.find((f) => f.path === `maps/map-${i}.json`);
             if (!mapEntry) {
@@ -902,7 +904,7 @@ export async function importCampaign(
               report.skip('map', `Map ${i + 1}`, NESTED_TOO_DEEP_REASON);
               continue;
             }
-            const prepared = prepareMap(mapRaw, { index: i, importTokens, remapAsset, isMapPicture, isTokenPicture, report });
+            const prepared = prepareMap(mapRaw, { index: i, importTokens, remapAsset, isMapPicture, isTokenPicture, report, lightClocks });
             if (!prepared) continue;
 
             const mapId = randomUUID();
@@ -923,6 +925,11 @@ export async function importCampaign(
             firstMapId ??= mapId;
             mapCount++;
             tokenCount += prepared.tokenCount;
+          }
+          if (lightClocks.size > 0) {
+            await tx.lightClock.createMany({
+              data: [...lightClocks.values()].map((clock) => ({ ...clock, campaignId: newCampaignId })),
+            });
           }
           // The first map imported is the one the campaign opens on.
           if (firstMapId) {

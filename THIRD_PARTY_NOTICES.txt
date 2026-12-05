@@ -145,6 +145,10 @@ Horror d100
   "Basic Roleplaying: Universal Game Engine," copyright © 2024 Chaosium Inc., by Jason Durall and Steve Perrin.
   CozyVTT's Horror d100 sheet follows this document's rules for a character, in CozyVTT's own words.
 
+Shadowdark RPG support (local fork)
+
+  RetroRealm Tabletop is an independent product published under the Shadowdark RPG Third-Party License and is not affiliated with The Arcane Library, LLC. Shadowdark RPG © 2023 The Arcane Library, LLC.
+
 CozyVTT's own material
 
   Reserved Material elements in this product include, but may not be limited to: CozyVTT's name, logo, mascot, artwork and visual themes, and all elements designated as Reserved Material under the ORC License.

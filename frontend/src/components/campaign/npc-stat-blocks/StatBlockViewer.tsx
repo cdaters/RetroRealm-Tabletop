@@ -31,9 +31,29 @@ export default function StatBlockViewer({ statBlock, tokenName, gameSystem }: St
       return <FantasyD20StatBlock statBlock={statBlock} tokenName={tokenName} />;
     case GameSystem.HORROR_D100:
       return <HorrorD100StatBlock statBlock={statBlock} tokenName={tokenName} />;
+    case GameSystem.SHADOWDARK:
+      return <ShadowdarkStatBlock statBlock={statBlock} tokenName={tokenName} />;
     default:
       return <GenericStatBlock statBlock={statBlock} tokenName={tokenName} />;
   }
+}
+
+function ShadowdarkStatBlock({ statBlock, tokenName }: { statBlock: NpcStatBlock; tokenName: string }) {
+  return <div className="space-y-2 text-sm text-ink">
+    <h3 className="font-semibold text-warning-ink">{tokenName}</h3>
+    <div className="flex flex-wrap gap-3">
+      <span>AC {statBlock.ac}</span>
+      {statBlock.hpMax != null && <span>HP {statBlock.hpMax}</span>}
+      {statBlock.speed && <span>Move {statBlock.speed}</span>}
+      {statBlock.alignment && <span>Alignment {statBlock.alignment}</span>}
+      {statBlock.level != null && <span>Level {statBlock.level}</span>}
+    </div>
+    {statBlock.attributeModifiers && <div className="flex flex-wrap gap-3">
+      {ABILITY_KEYS.map((ability) => <span key={ability}>{ability.toUpperCase()} {formatModifier(statBlock.attributeModifiers?.[ability] ?? 0)}</span>)}
+    </div>}
+    <StatBlockDetailLines statBlock={statBlock} accentColor="warning" />
+    <StatBlockActionSections statBlock={statBlock} accentColor="warning" />
+  </div>;
 }
 
 // ─── Fantasy d20 ───────────────────────────────────────────────

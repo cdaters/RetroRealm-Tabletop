@@ -89,6 +89,42 @@ describe('dice.roll with an acknowledgement', () => {
     await noError;
   });
 
+  it('resolves a controller check from the current sheet and rejects stale authority after reconnect', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { gameSystem: 'SHADOWDARK' } });
+    const sheet = await prisma.character.create({ data: { campaignId, userId: gmId, gameSystem: 'SHADOWDARK',
+      name: 'Private name', data: { stats: { str: 16 } } } });
+    const token = { id: randomUUID(), type: 'player', characterId: sheet.id, controlledBy: playerId, visible: true };
+    const map = await prisma.map.create({ data: { campaignId, name: 'Check map', width: 10, height: 10,
+      baseLayerUrl: '', imageUrl: '', annotations: [], tokens: [token] } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: map.id } });
+    const player = await server.connectAndAuth(cookies.player, campaignId);
+    const gm = await server.connectAndAuth(cookies.gm, campaignId);
+    const check = { kind: 'shadowdark-ability', tokenId: token.id, characterId: sheet.id, ability: 'str', mode: 'advantage' };
+    const seen = waitForEvent<{ expression: string; characterName: string | null }>(gm, 'dice.rolled');
+    expect((await player.timeout(3000).emitWithAck('dice.roll', check)).ok).toBe(true);
+    expect(await seen).toMatchObject({ expression: '2d20kh1+3', characterName: null });
+    const count = await prisma.diceRoll.count({ where: { campaignId } });
+    for (const request of [{ ...check, expression: '1d20+99' }, { ...check, tokenId: randomUUID() }, { ...check, ability: 'dex' }]) {
+      expect((await player.timeout(3000).emitWithAck('dice.roll', request)).ok).toBe(false);
+    }
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+    expect((await player.timeout(3000).emitWithAck('dice.roll', check)).ok).toBe(false);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: map.id } });
+    for (const change of [{ visible: false }, { characterId: randomUUID() }]) {
+      await prisma.map.update({ where: { id: map.id }, data: { tokens: [{ ...token, ...change }] } });
+      expect((await player.timeout(3000).emitWithAck('dice.roll', check)).ok).toBe(false);
+    }
+    await prisma.map.update({ where: { id: map.id }, data: { tokens: [token] } });
+    const watcher = await server.connectAndAuth(cookies.watcher, campaignId);
+    expect((await watcher.timeout(3000).emitWithAck('dice.roll', check)).ok).toBe(false);
+    await prisma.map.update({ where: { id: map.id }, data: { tokens: [{ ...token, controlledBy: null }] } });
+    expect((await player.timeout(3000).emitWithAck('dice.roll', check)).ok).toBe(false);
+    player.disconnect();
+    const returned = await server.connectAndAuth(cookies.player, campaignId);
+    expect((await returned.timeout(3000).emitWithAck('dice.roll', check)).ok).toBe(false);
+    expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(count);
+  });
+
   it('answers every roll past the flood ceiling, with no error event', async () => {
     const flood = await server.connectAndAuth(cookies.flood, campaignId);
     const noError = expectNoEvent(flood, 'error', 1000);

@@ -1,3 +1,4 @@
+import { importManagedLights, type ImportedLightClocks } from './lightArchives';
 /**
  * What a campaign archive's maps, tokens, walls and lights become on import.
  *
@@ -143,6 +144,7 @@ export interface MapContext {
   /** The map's place in the archive, from 0. */
   index: number;
   importTokens: boolean;
+  lightClocks?: ImportedLightClocks;
   /** The new address of an asset the archive names, or null. */
   remapAsset: (ref: string | null | undefined) => string | null;
   /** Whether the asset the archive names `ref` was imported as a map picture. */
@@ -196,9 +198,13 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
   }
   const say = (what: string) => report.warn(`Map "${label(name, fallbackName)}": ${what}`);
 
-  const tokens = ctx.importTokens ? prepareTokens(map.tokens, map, name, ctx) : [];
+  const tokenIds = new Map<string, string>();
+  const tokens = ctx.importTokens ? prepareTokens(map.tokens, map, name, ctx, tokenIds) : [];
   const wallSegments = prepareWalls(map.wallSegments, map, say);
   const lights = prepareLights(map.lights, map, say);
+  if (ctx.lightClocks) {
+    lights.push(...importManagedLights(map.managedLights, map, tokenIds, ctx.lightClocks, MAX_LIGHT_SOURCES - lights.length, say));
+  }
 
   // Fog whose grid is not the map's would be rebuilt fully hidden the first
   // time it is used, so it is left behind without a word; fog that cannot be
@@ -260,7 +266,8 @@ function prepareTokens(
   raw: unknown,
   map: { width: number; height: number },
   mapName: string,
-  ctx: MapContext
+  ctx: MapContext,
+  tokenIds: Map<string, string>
 ): PlacedToken[] {
   const { report } = ctx;
   const say = (what: string) => report.warn(`Map "${label(mapName, `Map ${ctx.index + 1}`)}": ${what}`);
@@ -316,9 +323,12 @@ function prepareTokens(
       tally.pictures++;
     }
 
+    const id = randomUUID();
+    const oldId = entry && typeof entry === 'object' && 'id' in entry ? entry.id : undefined;
+    if (typeof oldId === 'string' && !tokenIds.has(oldId)) tokenIds.set(oldId, id);
     tokens.push({
       ...token,
-      id: randomUUID(),
+      id,
       imageUrl,
       position,
       characterId: null,

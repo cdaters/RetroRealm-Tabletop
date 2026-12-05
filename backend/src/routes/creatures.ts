@@ -1,3 +1,4 @@
+import { importCampaignCreatures } from '../game-systems/shadowdark/libraryHandlers';
 /**
  * Creature Library API Routes
  * CRUD endpoints for creature templates — both SRD (global) and campaign-specific homebrew.
@@ -39,6 +40,8 @@ let seedInProgress = false;
 // Returns whether SRD creatures have been seeded, and whether the caller may
 // run the import. Any campaign member can check.
 // ============================================
+
+router.post('/shadowdark-import', campaignGM, importCampaignCreatures);
 
 router.get('/seed/status', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -118,11 +121,11 @@ router.post('/seed', requireAuth, adminToSeed, async (_req: AuthenticatedRequest
 router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId } = req.params;
-    const text = readStringQueries(req.query, ['search', 'source', 'cr', 'limit', 'offset'] as const);
+    const text = readStringQueries(req.query, ['search', 'source', 'cr', 'level', 'limit', 'offset'] as const);
     if (!text.ok) {
       return res.status(400).json({ error: 'Validation Error', message: text.message });
     }
-    const { search, source, cr, limit = '50', offset = '0' } = text.values;
+    const { search, source, cr, level, limit = '50', offset = '0' } = text.values;
     // A system's value from an older version is read as its new one.
     const system = readEnumQuery(normaliseGameSystem(req.query.gameSystem) ?? req.query.gameSystem, 'gameSystem', SUPPORTED_GAME_SYSTEMS);
     if (!system.ok) {
@@ -155,6 +158,11 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     }
     if (source) {
       where.source = source;
+    }
+    if (level !== undefined) {
+      if (!/^(?:[0-9]|[12][0-9]|30)$/.test(level)) return res.status(400).json({ message: 'Creature level must be 0 to 30.' });
+      where.statBlock = { path: ['level'], equals: Number(level) };
+      where.gameSystem = 'SHADOWDARK';
     }
     if (cr) {
       where.challengeRating = cr;
@@ -309,6 +317,9 @@ router.put('/:creatureId', campaignGM, async (req: AuthenticatedRequest, res: Re
       return res.status(404).json({ error: 'Not Found', message: 'Creature template not found' });
     }
 
+    if (existing.source.startsWith('pack:')) {
+      return res.status(403).json({ message: 'Duplicate a source creature before editing.' });
+    }
     // Prevent editing SRD creatures
     if (existing.source === 'srd') {
       return res.status(403).json({

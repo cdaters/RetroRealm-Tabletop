@@ -170,6 +170,7 @@ export const OPEN_CONTENT_NAMES: Record<SupportedGameSystem, ReadonlyMap<string,
     ['Elven', `${ORC_PLAYER}, Languages: common languages`],
     ['Fey', `${ORC_PLAYER}, Languages: common languages`],
   ]),
+  [GameSystem.SHADOWDARK]: new Map<string, string>(),
   [GameSystem.HORROR_D100]: new Map<string, string>([
     ['Student', `${D100}, Professions: Student`],
     ['Detective', `${D100}, Professions: Detective`],

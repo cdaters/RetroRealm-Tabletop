@@ -10,6 +10,7 @@ import { Character, GameSystem, Campaign } from '@/types';
 import { GAME_SYSTEM_OPTIONS, gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { SHEET_NAME_MAX } from '@/constants/sheetLimits';
 import api from '@/services/api';
+import { ShadowdarkBuilder } from '../character-sheets/shadowdark/builder/ShadowdarkBuilder';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage, apiValidationIssues, errorMessage, errorSummary } from '@/utils/errors';
 
@@ -78,6 +79,9 @@ const TEMPLATE_OPTIONS_BY_SYSTEM: Record<string, TemplateOption[]> = {
       description: 'A gritty private eye ready for mysteries',
     },
   ],
+  [GameSystem.SHADOWDARK]: [
+    { value: 'blank', label: 'Blank Character Sheet', description: 'Start with an empty character' },
+  ],
 };
 
 export default function NewCharacterModal({
@@ -87,6 +91,7 @@ export default function NewCharacterModal({
   campaign,
   preselectedGameSystem,
 }: NewCharacterModalProps) {
+  const [building,setBuilding] = useState(false);
   const [name, setName] = useState('');
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(
     campaign?.id || null
@@ -281,6 +286,12 @@ export default function NewCharacterModal({
 
   const isFormValid = name.trim().length >= 2;
 
+  if (building && isOpen) return <ShadowdarkBuilder initialName={name} campaignId={selectedCampaignId ?? undefined}
+    back={()=>setBuilding(false)} confirm={async draft=>{
+      const {character}=await api.createCharacter({name:draft.characterName,campaignId:selectedCampaignId ?? undefined,gameSystem:GameSystem.SHADOWDARK,data:draft});
+      setBuilding(false);handleClose();onSuccess(character);
+    }}/>;
+
   return (
     <Modal open={isOpen} onClose={handleClose} title="Create New Character" icon={User} size="lg" closeDisabled={loading}>
       {/* Error Alert */}
@@ -435,6 +446,8 @@ export default function NewCharacterModal({
                     </p>
                   </div>
                 )}
+
+                {gameSystem === GameSystem.SHADOWDARK && <Button type="button" variant="secondary" onClick={()=>setBuilding(true)}>Build a Shadowdark character</Button>}
 
                 {/* Info Box */}
                 <div className="rounded-lg p-4 bg-moss-green/10 border border-moss-green/30">

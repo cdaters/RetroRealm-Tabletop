@@ -1,16 +1,26 @@
 <p align="center">
-  <img src="assets/default-logo.png" alt="CozyVTT Logo" width="300" />
+  <img src="assets/branding/d20-retrorealm-tabletop-logo.svg" alt="RetroRealm Tabletop" width="300" />
 </p>
 
 <p align="center">
-  <a href="https://cozyvtt.com">cozyvtt.com</a>
+  Built on <a href="https://cozyvtt.com">CozyVTT</a> by CheekyChinchilla and contributors.
 </p>
 
-A self-hosted, browser-based Virtual Tabletop (VTT) platform. Designed for ease of use and narrative-driven tabletop RPG campaigns where atmosphere matters more than mechanics.
+# RetroRealm Tabletop
 
-> **Self-hosted** — you own your data. One instance can host multiple concurrent campaigns run by different game masters (GMs) for different player groups.
+Run a tabletop RPG campaign from your browser. Bring paper character sheets and physical dice, use the built-in sheets and roller, or mix both at the same table. Choose from 5E, Fantasy d20, Horror d100, Flexible and Shadowdark.
 
----
+A GM can share what the party sees on a separate tabletop display, set walls and doors that limit movement, and offer a character to another player. In Shadowdark, create characters from level zero through ten, import supported Shadowdarklings characters, and light torches or lanterns from inventory.
+
+1. [Host a table](docs/DEPLOYMENT.md#docker-compose-deployment) or accept an invitation to an existing one.
+2. [Create a campaign and invite players](docs/GM_GUIDE.md#creating-and-managing-campaigns). Use the [Player Guide](docs/PLAYER_GUIDE.md) and [Shadowdark guide](docs/SHADOWDARK.md) during play.
+3. [Back up and upgrade your table](docs/DEPLOYMENT.md#updating-and-rolling-back-retrorealm-tabletop).
+
+The [v0.1.0-rc.2 prerelease](https://github.com/cdaters/RetroRealm-Tabletop/releases/tag/v0.1.0-rc.2) has been verified on a trusted private LAN. [Visit the RetroRealm Tabletop website](https://retrorealm.org/projects/retrorealm-tabletop) for screenshots and guides. RetroRealm Tabletop is built on [CozyVTT](https://github.com/CheekyChinchilla/CozyVTT) by CheekyChinchilla and contributors. See the [release notes](CHANGELOG.md), [AGPL license](LICENSE), and [game content notices](GAME_CONTENT_NOTICES.md). For building or extending the app, see [Development](docs/DEVELOPMENT.md).
+
+![The Emberwheel Cistern as seen from the shared tabletop display](assets/screenshots/emberwheel-hero.png)
+
+See [a native Shadowdark character sheet](assets/screenshots/native-sheet.png) from the same demonstration.
 
 ## ⚠️ Self-Hosted Reality Check
 
@@ -18,7 +28,7 @@ CozyVTT is a self-hosted, community-maintained project run **by you** on **your 
 
 **You are responsible for the security and uptime of your instance.** We do our best (Argon2id passwords, MFA, magic-byte file validation, per-endpoint rate limiting, security headers on the app page, a backend that runs as an unprivileged user — the full list is under [Features → Security](#security)), but the operating environment is yours.
 
-**Recommended deployment posture** for a public-facing instance:
+**Upstream public-hosting guidance.** This downstream candidate has been tested for trusted private LAN use. The upstream project recommends the following for public-facing installations:
 
 - Run on a small VPS rather than your home network
 - Front it with a **[Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)** (free, hides your origin IP, no open ports needed, automatic DDoS protection) or a similar reverse proxy / WAF
@@ -69,6 +79,7 @@ If you find a security issue, please report it privately per [SECURITY.md](SECUR
 - **5E (SRD 5.1)** — full sheet with stats, skills, saving throws, attacks, spells, inventory
 - **Fantasy d20 (ORC)** — attributes, saves, perception, skills, lore skills, strikes
 - **Horror d100** — characteristics and their rolls, skills with specialties, weapons and armor, Sanity, story notes
+- **Shadowdark RPG** — blank character sheets, ability checks, gear slots, roll-to-cast spellcasting, and custom creature stat blocks in this local fork.
 - **Flexible / Custom** — JSON-based freeform character sheets for any system
 
 ### Dice System
@@ -119,6 +130,7 @@ If you find a security issue, please report it privately per [SECURITY.md](SECUR
 | 5E (SRD 5.1) | Full | Available |
 | Fantasy d20 (ORC) | Full | Available |
 | Horror d100 | Full | Available |
+| [Shadowdark RPG](docs/SHADOWDARK.md) | Dedicated blank sheet | Custom creature stat blocks |
 | Flexible / Custom | JSON freeform | Available |
 
 ---
@@ -159,7 +171,10 @@ If you find a security issue, please report it privately per [SECURITY.md](SECUR
 
 ### Docker (Recommended)
 
+For RetroRealm Tabletop, [download or clone the tagged release](docs/INTEGRATED_RELEASE.md), then follow [Docker Compose deployment](docs/DEPLOYMENT.md#docker-compose-deployment). The example below is for upstream CozyVTT.
+
 ```bash
+# For original upstream CozyVTT only
 git clone https://github.com/CheekyChinchilla/CozyVTT.git
 cd CozyVTT
 

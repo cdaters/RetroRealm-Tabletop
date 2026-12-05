@@ -1,3 +1,4 @@
+import { loadLightClocks } from '../services/lightClocks';
 // ============================================
 // WebSocket shared state & helpers
 //
@@ -48,10 +49,14 @@ export interface Token {
   type?: 'player' | 'npc' | 'object';
   disposition?: 'friendly' | 'neutral' | 'hostile' | null;
   hp?: { current: number; max: number; temp: number } | null;
+  /** Derived for player projections, never stored by a token edit. */
+  downed?: boolean;
   showHpBar?: boolean;
   notes?: string;
   initiative?: number | null;
   sightRadius?: number;
+  /** A placed token supplies sight unless the GM explicitly disables it. */
+  visionEnabled?: boolean;
   displayMode?: 'pog' | 'top-down' | 'full-art';
   statBlock?: Record<string, unknown> | null;
   creatureTemplateId?: string | null;
@@ -569,6 +574,7 @@ export async function broadcastMapData(
   map: MapRow,
   audience: 'everyone' | 'players' = 'everyone'
 ): Promise<void> {
+  const clocks = await loadLightClocks([map]);
   const members = await campaignSockets(io, campaignId);
   const visibility = await getSpiritVisibilityBatch(
     campaignId,
@@ -584,7 +590,7 @@ export async function broadcastMapData(
     const member = s as unknown as AuthenticatedSocket;
     if (audience === 'players' && member.role === 'GM') continue;
     const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
-    const mapData = filterMapData(map, member.role || 'PLAYER', spiritVisible, member.userId);
+    const mapData = filterMapData(map, member.role || 'PLAYER', spiritVisible, member.userId, clocks);
     s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
   }
 }

@@ -1,3 +1,4 @@
+import ShadowdarkLibraryPanel from '@/components/admin/ShadowdarkLibraryPanel';
 // ============================================
 // AdminPage
 //
@@ -169,7 +170,7 @@ const LOG_LEVEL_COLORS: Record<string, string> = {
   CRITICAL: 'bg-danger/15 text-danger-ink font-bold',
 };
 
-type Tab = 'dashboard' | 'users' | 'settings' | 'appearance' | 'activity' | 'backups' | 'assets';
+type Tab = 'dashboard' | 'users' | 'settings' | 'appearance' | 'activity' | 'backups' | 'assets' | 'shadowdark';
 
 // ============================================
 // AdminPage
@@ -962,6 +963,7 @@ export default function AdminPage() {
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'users',     label: 'Users',     icon: <Users className="w-4 h-4" /> },
+    { id: 'shadowdark', label: 'Shadowdark', icon: <Layers className="w-4 h-4" /> },
     { id: 'assets',    label: 'Assets',    icon: <Layers className="w-4 h-4" /> },
     { id: 'settings',  label: 'Settings',  icon: <Settings className="w-4 h-4" /> },
     { id: 'appearance', label: 'Appearance', icon: <Palette className="w-4 h-4" /> },
@@ -1728,6 +1730,7 @@ export default function AdminPage() {
         )}
 
         {/* ===== ASSETS TAB ===== */}
+        {activeTab === 'shadowdark' && <div role="tabpanel" id="tabpanel-shadowdark" aria-labelledby="tab-shadowdark"><ShadowdarkLibraryPanel /></div>}
         {activeTab === 'assets' && (
           <div role="tabpanel" id="tabpanel-assets" aria-labelledby="tab-assets">
             <div className="flex items-center justify-between mb-6">
@@ -2066,7 +2069,7 @@ export default function AdminPage() {
                     maxLength={100}
                     onChange={e => setSettingsForm(f => ({ ...f, instanceName: e.target.value }))}
                     className="input-cozy w-full"
-                    placeholder="CozyVTT"
+                    placeholder="RetroRealm Tabletop"
                   />
                   <p className="text-xs text-warm-gray mt-1">
                     Shown in the browser tab and in the emails the instance sends.

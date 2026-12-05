@@ -4,7 +4,8 @@
  * be one this instance does not have.
  */
 import { describe, it, expect } from 'vitest';
-import { validateImportedCharacter } from '../character-export';
+import { exportCharacterToJSON, validateImportedCharacter } from '../character-export';
+import { GameSystem, type Character } from '@/types';
 import { LEGACY_GAME_SYSTEMS } from '@/legacy/gameSystemAliases';
 import { RETIRED_GAME_SYSTEM } from '@/legacy/retiredGameSystem';
 // A Horror d100 sheet as 1.6.0 stored and exported it, from the server's
@@ -17,6 +18,19 @@ const file = (gameSystem: unknown) => ({
 });
 
 describe('validateImportedCharacter', () => {
+  it('round-trips a Shadowdark character and its player-entered data', () => {
+    const character = {
+      name: 'Aldra',
+      gameSystem: GameSystem.SHADOWDARK,
+      data: { characterName: 'Aldra', stats: { dex: 16 },
+        inventory: [{ itemId: '82c16a73-df9a-4b33-bae3-053655862576', name: 'Blue beads', quantity: 2, slots: 0, equipped: true,
+          notes: 'Workshop gift', equipment: { schemaVersion: 1, packId: 'workshop', packVersion: 1, source: 'Workshop', attribution: 'Synthetic',
+            definition: { id: 'workshop:equipment:bead', revision: 1, category: 'equipment', name: 'Bead', slots: 1, unitsPerSlot: 5 } } }],
+        spells: [{ name: 'Homebrew ward', tier: 1, lost: true }] },
+    } satisfies Pick<Character, 'name' | 'gameSystem' | 'data'>;
+    const exported = exportCharacterToJSON(character as Character);
+    expect(validateImportedCharacter(JSON.parse(JSON.stringify(exported)))).toEqual({ valid: true, character });
+  });
   it('takes a file for a system this instance has, and one with none', () => {
     expect(validateImportedCharacter(file('FIFTH_EDITION'))).toMatchObject({ valid: true, character: { gameSystem: 'FIFTH_EDITION' } });
     expect(validateImportedCharacter(file(null))).toMatchObject({ valid: true, character: { gameSystem: null } });

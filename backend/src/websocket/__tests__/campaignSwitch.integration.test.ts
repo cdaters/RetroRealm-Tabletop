@@ -146,7 +146,7 @@ describe('authenticating into another campaign on the same socket', () => {
   });
 
   it('tells the campaign it left, and drops it from that presence roster', async () => {
-    const host = await server.connectAndAuth(hostCookie, campaignA);
+    const host = await server.connectAndAuth(hostCookie, campaignA, 'presence.state');
     // Consume the presence update the switcher's arrival will send, so the
     // one asserted on below is the one the switch sends.
     const arrival = waitForEvent<Presence>(host, 'presence.state');

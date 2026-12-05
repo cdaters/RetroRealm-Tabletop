@@ -41,6 +41,9 @@ import { holdOwnerCreates } from '../utils/ownerLimit';
 import logger from '../utils/logger';
 import { escapeLikePattern } from '../utils/likePattern';
 
+import { hasInventoryIds } from '../game-systems/shadowdark/inventoryChoices';
+import { applyBrowserContent, sendBrowserContent } from '../game-systems/shadowdark/browserContent';
+
 const router = Router();
 
 /** Author fields returned alongside a template, minus anything private. */
@@ -303,6 +306,15 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 // Any authenticated user may publish a template.
 // ============================================
 
+router.get('/:id/shadowdark-content', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  const template = await prisma.characterTemplate.findUnique({ where: { id: req.params.id } });
+  if (template?.gameSystem !== 'SHADOWDARK') return res.status(404).json({ message: 'Template not found' });
+  if (!(await canModifyTemplate(req, template.createdById))) {
+    return res.status(403).json({ message: 'Only a template editor can browse content choices.' });
+  }
+  return sendBrowserContent(req, res, 'personal', template.data);
+});
+
 router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.session.userId!;
@@ -323,6 +335,12 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         .json({ error: 'Validation Error', message: sheet.message, validationErrors: sheet.issues });
     }
 
+    let sheetData = sheet.data;
+    if (gameSystem === 'SHADOWDARK') {
+      const content = await applyBrowserContent('personal', data, sheetData, undefined, true);
+      if (content.error) return res.status(400).json({ error: 'Validation Error', message: content.error });
+      sheetData = content.data;
+    }
     const image = await resolveTemplateImage(tokenImageUrl);
     if ('error' in image) {
       return res.status(400).json({ error: 'Validation Error', message: image.error });
@@ -340,7 +358,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
           description: description ?? null,
           gameSystem: gameSystem ?? null,
           tokenImageUrl: image.url,
-          data: toJson(sheet.data),
+          data: toJson(sheetData),
           createdById: userId,
         },
         include: { createdBy: { select: AUTHOR_SELECT } },
@@ -400,6 +418,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         });
       }
       sheetData = sheetKeepingConversionRecord(existing.gameSystem, sheet.data, existing.data);
+      if (existing.gameSystem === 'SHADOWDARK') {
+        const content = await applyBrowserContent('personal', data.data, sheetData, existing.data, true);
+        if (content.error) return res.status(400).json({ error: 'Validation Error', message: content.error });
+        sheetData = content.data;
+      }
     }
 
     let imageUrl: string | null | undefined;
@@ -419,13 +442,18 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     };
     const include = { createdBy: { select: AUTHOR_SELECT } } as const;
 
-    if (data.updatedAt !== undefined) {
+    const inventoryWrite = existing.gameSystem === 'SHADOWDARK' && data.data !== undefined;
+    if (inventoryWrite && !data.updatedAt && (hasInventoryIds(existing.data) || hasInventoryIds(sheetData))) {
+      return res.status(409).json({ error: 'Conflict', code: 'TEMPLATE_CHANGED', message: 'Reload the template before saving structured inventory.' });
+    }
+    const expectedVersion = data.updatedAt ?? (inventoryWrite ? existing.updatedAt : undefined);
+    if (expectedVersion !== undefined) {
       // Saved only if the template is still the version the caller loaded,
       // checked in the write itself so that of two saves made from one
       // version only the first goes through. Without it, the later of two
       // people editing a template put back everything the earlier one saved.
       const { count } = await prisma.characterTemplate.updateMany({
-        where: { id: req.params.id, updatedAt: new Date(data.updatedAt) },
+        where: { id: req.params.id, updatedAt: new Date(expectedVersion) },
         data: changes,
       });
       if (count === 0) {

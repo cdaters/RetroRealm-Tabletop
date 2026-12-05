@@ -1,5 +1,8 @@
 # Contributing to CozyVTT
 
+RetroRealm Tabletop accepts reports and contributions through this repository. Include the installed release, browser, expected behavior and a synthetic reproduction. Keep character exports, campaign images, rulebooks, credentials and server configuration private. Submit generic CozyVTT changes separately to the original maintainer on an upstream-based branch. The upstream collaboration process below applies to CozyVTT itself.
+
+
 Thank you for your interest! CozyVTT is built with a very specific, "comfy" vision in mind. As the sole maintainer balancing this with limited hobby time, I have to be protective of the codebase and the project's direction.
 
 **I am not accepting unsolicited ("cold") Pull Requests at this time.**

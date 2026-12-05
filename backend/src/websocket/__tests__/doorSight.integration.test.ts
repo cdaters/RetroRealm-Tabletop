@@ -89,6 +89,47 @@ const stored = async (mapId: string, id: string) =>
   ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).wallSegments as unknown as Wall[]).find((w) => w.id === id)?.type;
 
 describe('on a lit map', () => {
+  it('enforces an enabled reach limit for a sighted player and unrestricted placement for the GM', async () => {
+    const mapId = await newMap(false);
+    await prisma.map.update({ where: { id: mapId }, data: { doorReachFeet: 5, wallsBlockMovement: true } });
+    const player = await server.connectAndAuth(playerCookie, campaignId);
+    const gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+    try {
+      const refused = waitForEvent<{message:string}>(player, 'error');
+      player.emit('wall:update',{mapId,segment:{...NEAR,type:'door-open'}});
+      expect((await refused).message).toBe('You cannot operate that door from here.');
+      const blocked = waitForEvent<{message:string}>(player, 'error');
+      player.emit('token.move.end',{mapId,tokenId:'player-token',x:12,y:10});
+      expect((await blocked).message).toBe('That movement is blocked.');
+      const moved = waitForEvent<{x:number}>(gm, 'token.moved');
+      gm.emit('token.move.end',{mapId,tokenId:'player-token',x:5,y:11});
+      expect((await moved).x).toBe(5);
+      const opened = waitForEvent<{segment:Wall}>(player,'wall:updated');
+      player.emit('wall:update',{mapId,segment:{...NEAR,type:'door-open'}});
+      expect((await opened).segment.type).toBe('door-open');
+      expect(await stored(mapId,NEAR.id)).toBe('door-open');
+    } finally { player.disconnect(); gm.disconnect(); }
+  });
+
+  it('sends an undiscovered secret door as a wall until the GM reveals it', async () => {
+    const mapId = await newMap(false);
+    const secret = { ...NEAR, type: 'door-secret' };
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([secret]) } });
+    expect(spiritLayer.wallsSentTo('PLAYER', [secret])).toEqual([{ ...NEAR, type: 'wall' }]);
+    const player = await server.connectAndAuth(playerCookie, campaignId);
+    const gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+    try {
+      const correction = waitForEvent<{segment:Wall}>(player, 'wall:updated');
+      const denied = waitForEvent<{message:string}>(player, 'error');
+      player.emit('wall:update', {mapId,segment:{...NEAR,type:'door-open'}});
+      expect((await denied).message).toBe('Players may only toggle doors');
+      expect((await correction).segment.type).toBe('wall');
+      const revealed = waitForEvent<{segment:Wall}>(player, 'wall:updated');
+      gm.emit('wall:update',{mapId,segment:NEAR});
+      expect((await revealed).segment).toEqual(NEAR);
+    } finally { player.disconnect(); gm.disconnect(); }
+  });
+
   it('opens a door one of the player\'s tokens can see', async () => {
     const mapId = await newMap(true);
     const player = await server.connectAndAuth(playerCookie, campaignId);

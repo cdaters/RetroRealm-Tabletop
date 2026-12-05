@@ -300,6 +300,7 @@ const ROTATE = ['Rotate Left [Turn 45 degrees anticlockwise]', 'Rotate Right [Tu
 /** The GM's items after any Roll... of the creature's, for a creature on the material plane. */
 const GM_ITEMS = [
   'Edit Token (brand, bold)',
+  'Manage Light Sources',
   'Add to Initiative (accent)',
   'Duplicate Token',
   'Save as Template',
@@ -412,6 +413,7 @@ describe("the GM's token menu", () => {
       ...ROTATE,
       'Roll...',
       'Edit Token (brand, bold)',
+      'Manage Light Sources',
       'Add to Initiative (accent)',
       'Duplicate Token',
       'Save as Template',
@@ -457,13 +459,14 @@ describe('the token menu in Player Preview', () => {
     render(<MapCanvas />);
     show(hero('char-alice', 'alice'), goblin({ visible: false, position: { x: 3, y: 10 } }));
     fireEvent.click(screen.getByRole('button', { name: 'Preview Player View' }));
+    const previewItems = GM_ITEMS.filter((row) => row !== 'Manage Light Sources');
 
     rightClick(2, 19);
-    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...ROTATE, ...GM_ITEMS]);
+    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...ROTATE, ...previewItems]);
     fireEvent.click(document.body);
 
     rightClick(3, 10);
-    expect(rows()).toEqual([...ROTATE, 'Roll...', ...GM_ITEMS.map((r) => (r === 'Hide from Players' ? 'Reveal to Players' : r))]);
+    expect(rows()).toEqual([...ROTATE, 'Roll...', ...previewItems.map((r) => (r === 'Hide from Players' ? 'Reveal to Players' : r))]);
   });
 });
 
@@ -685,6 +688,13 @@ describe('what each item does', () => {
     const { closed, onEditToken } = await chooseOn(goblin(), 'Edit Token');
     expect(onEditToken).toHaveBeenCalledWith(expect.objectContaining({ id: 'tok-goblin' }));
     expect(closed).toBe(true);
+  });
+
+  it('opens light management with the standalone token selected', async () => {
+    const { closed } = await chooseOn(goblin(), 'Manage Light Sources');
+    expect(closed).toBe(true);
+    expect(screen.getByRole('region', { name: 'Manage light sources' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Holder' })).toHaveValue('tok-goblin');
   });
 
   it('Add to Initiative sends the token and closes the menu', async () => {

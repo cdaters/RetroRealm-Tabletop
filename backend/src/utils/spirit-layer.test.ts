@@ -249,6 +249,11 @@ describe('filterTokensByLighting', () => {
       expect(out.tokens.some((t: { id: string }) => t.id === 'behind')).toBe(false);
     });
 
+    it.each(['PLAYER', 'SPECTATOR'])('requires a viewpoint for a %s projection on a lit map', (role) => {
+      const map = litMap([makeToken('creature', 2, 5)]);
+      expect(filterMapData(map as never, role, false, undefined).tokens).toEqual([]);
+    });
+
     it('still shows everything to the GM', () => {
       const player = makeToken('player', 2, 5, 'user1', 0);
       const behindWall = makeToken('behind', 7, 5);
@@ -517,6 +522,8 @@ describe('filterMapData on a whole map', () => {
   const lantern = { id: 'lantern', x: 800, y: 250, brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: false };
 
   const row: MapRow = {
+    wallsBlockMovement: false,
+    doorReachFeet: null,
     id: 'map-1',
     campaignId: 'campaign-1',
     name: 'The Crypt',

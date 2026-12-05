@@ -25,6 +25,7 @@ vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefin
 vi.mock('@/components/assets/AssetPicker', () => ({ default: () => null }));
 
 const api = vi.hoisted(() => ({
+  shadowdarkCampaignSources: vi.fn().mockResolvedValue({packs:[],revision:'test'}),
   listCreatures: vi.fn(),
   getSeedStatus: vi.fn(),
   listCreatureFavorites: vi.fn(),
@@ -54,6 +55,19 @@ beforeEach(() => {
 });
 
 describe('the token editor\'s stat block', () => {
+  it('keeps a Shadowdark creature’s printed modifier without deriving saves or skills', () => {
+    const onChange = vi.fn();
+    render(<StatBlockEditor statBlock={cultist} onChange={onChange} gameSystem="SHADOWDARK" />);
+    expect(screen.getByLabelText('Level')).toBeTruthy();
+    expect(screen.queryByLabelText('CR')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Saves & Skills|Legendary Actions/ })).toBeNull();
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'dex modifier' }), { target: { value: '3' } });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      gameSystem: 'SHADOWDARK', attributeModifiers: { str: 0, dex: 3, con: 0, int: 0, wis: 0, cha: 0 },
+      abilities: cultist.abilities,
+    }));
+  });
+
   it('offers 5E its Challenge Rating', () => {
     render(<StatBlockEditor statBlock={cultist} onChange={vi.fn()} gameSystem="FIFTH_EDITION" />);
     expect(screen.getByLabelText('CR')).toBeTruthy();
@@ -109,6 +123,22 @@ describe('a campaign of a system this build does not have', () => {
 });
 
 describe('the Creature Library\'s form', () => {
+  it('offers a Shadowdark creature its level and printed modifiers', async () => {
+    campaign.gameSystem = 'SHADOWDARK';
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: /Create Custom/ }));
+    expect(screen.getByLabelText('Level')).toBeTruthy();
+    expect(screen.queryByLabelText('CR')).toBeNull();
+    await userEvent.type(screen.getByPlaceholderText('e.g. Hobgoblin'), 'Local watchkeeper');
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'wis modifier' }), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Level'), { target: { value: '3' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Create Creature' }));
+    await waitFor(() => expect(api.createCreature).toHaveBeenCalled());
+    expect(api.createCreature.mock.calls[0][1]).toMatchObject({
+      gameSystem: 'SHADOWDARK', statBlock: { level: 3, attributeModifiers: { wis: 2 } },
+    });
+  });
+
   it('offers a Horror d100 creature its characteristics and typed skills, and no rating', async () => {
     campaign.gameSystem = 'HORROR_D100';
     render(<CreatureLibrary isOpen onClose={() => {}} />);

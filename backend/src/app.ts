@@ -25,6 +25,8 @@ import { refuseWhileDatabaseIsReplaced } from './middleware/restoreGate';
 import setupRoutes from './routes/setup';
 import authRoutes from './routes/auth';
 import campaignRoutes from './routes/campaigns';
+import characterHandoffs from './routes/characterHandoffs';
+import tabletopRoutes from './routes/tabletop';
 import campaignMacroRoutes from './routes/campaignMacros';
 import campaignDocumentRoutes from './routes/campaignDocuments';
 import userRoutes from './routes/users';
@@ -232,6 +234,8 @@ export function createApp(options: AppOptions): express.Express {
   app.use('/api/admin', adminStorageRoutes);
 
   // Campaigns
+  app.use('/api/campaigns', tabletopRoutes);
+  app.use('/api/campaigns', characterHandoffs);
   app.use('/api/campaigns', campaignRoutes);
   app.use('/api/campaigns', campaignMacroRoutes);
   app.use('/api/campaigns', campaignDocumentRoutes);

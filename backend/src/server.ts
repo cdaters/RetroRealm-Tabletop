@@ -1,3 +1,5 @@
+import { expireLightClocks, startLightSweep } from './services/lightClocks';
+import { publishLightChanges } from './websocket/managedLights';
 // CRITICAL: Load environment variables FIRST before any imports that use them
 import './config/loadEnvFile';
 
@@ -44,7 +46,12 @@ const io = initializeWebSocket(httpServer);
 // here, which lets a backup being written finish, then closes the sockets,
 // lets the removal of a deleted account's files and the other work started
 // in the background finish, and closes the database and the session store.
-onShutdownSignals(createShutdown({ io, prisma, sessionPool, backups: backupsInProgress, restores: restoresInProgress, files: personalFilesBeingRemoved, background: backgroundWork }));
+const shutdown = createShutdown({ io, prisma, sessionPool, backups: backupsInProgress, restores: restoresInProgress, files: personalFilesBeingRemoved, background: backgroundWork });
+let stopLightSweep: (() => void) | undefined;
+onShutdownSignals(async (signal) => {
+  stopLightSweep?.();
+  await shutdown(signal);
+});
 
 // ============================================
 // START SERVER
@@ -66,6 +73,12 @@ void makeDummyPasswordHash();
  */
 async function start(): Promise<void> {
   await convertStoredHorrorD100SheetsAtStart(prisma);
+  try {
+    await expireLightClocks();
+  } catch (err) {
+    logger.warn('Light clocks could not be reconciled at startup', { err });
+  }
+  stopLightSweep = startLightSweep((expired) => publishLightChanges(io, [], expired));
   httpServer.listen(PORT, () => {
     logger.info(`CozyVTT Backend running on port ${PORT}`);
     logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`);

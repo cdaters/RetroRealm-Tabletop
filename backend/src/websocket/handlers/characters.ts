@@ -78,6 +78,15 @@ function applyHpDelta(
       const hp = temp !== heldTemp ? { ...charData.hp, current, temporary: temp } : { ...charData.hp, current };
       return { data: { ...charData, hp }, hp: { current, max, temp } };
     }
+    case 'SHADOWDARK': {
+      if (!charData?.hp || typeof charData.hp.maximum !== 'number') {
+        return { error: 'Character does not have HP tracking' };
+      }
+      const max = charData.hp.maximum;
+      const previous = typeof charData.hp.current === 'number' ? charData.hp.current : max;
+      const current = Math.max(0, Math.min(max, previous + delta));
+      return { data: { ...charData, hp: { maximum: max, current } }, hp: { current, max, temp: 0 } };
+    }
     case 'HORROR_D100': {
       if (!charData?.hitPoints || typeof charData.hitPoints.maximum !== 'number') {
         return { error: 'Character does not have HP tracking' };
@@ -195,7 +204,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       // between; a save arriving now waits for this one instead.
       const outcome = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
-        const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
+        const fresh = await tx.character.findUnique({ where: { id: characterId, userId: character.userId, campaignId: character.campaignId }, select: { data: true } });
         if (!fresh) return { error: 'Character not found' } as const;
         // A Horror d100 sheet still in the shape before 1.7.0 is converted,
         // and stored converted with its hit points changed.
@@ -252,7 +261,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       // points above.
       const outcome = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
-        const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
+        const fresh = await tx.character.findUnique({ where: { id: characterId, userId: character.userId, campaignId: character.campaignId }, select: { data: true } });
         if (!fresh) return { error: 'Character not found' } as const;
         const taken = takeTemporaryHp(character.gameSystem, fresh.data, temporary);
         if ('error' in taken) return taken;
@@ -308,7 +317,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       // points above.
       const outcome = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
-        const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
+        const fresh = await tx.character.findUnique({ where: { id: characterId, userId: character.userId, campaignId: character.campaignId }, select: { data: true } });
         if (!fresh) return { error: 'Character not found' } as const;
         const spent = spendHitDie(fresh.data, index);
         if ('error' in spent) return spent;

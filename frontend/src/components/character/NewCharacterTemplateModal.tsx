@@ -13,6 +13,7 @@ import api from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
 import Modal from '@/components/ui/Modal';
+import { ShadowdarkBuilder } from '../character-sheets/shadowdark/builder/ShadowdarkBuilder';
 import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
 import { Input, Textarea, Select } from '@/components/ui/Input';
@@ -37,6 +38,7 @@ export default function NewCharacterTemplateModal({
 }: NewCharacterTemplateModalProps) {
   const { showToast } = useToast();
 
+  const [building,setBuilding] = useState(false);
   const [name, setName] = useState(initial?.name ?? '');
   const [description, setDescription] = useState('');
   const [gameSystem, setGameSystem] = useState(initial?.gameSystem ?? '');
@@ -93,6 +95,11 @@ export default function NewCharacterTemplateModal({
     }
   };
 
+  if (building) return <ShadowdarkBuilder initialName={name} template back={()=>setBuilding(false)} confirm={async draft=>{
+    await api.createCharacterTemplate({name:draft.characterName,description:description.trim() || undefined,gameSystem:'SHADOWDARK',data:draft});
+    showToast('Template published','success');onCreated();
+  }}/>;
+
   return (
     <Modal
       open
@@ -129,6 +136,7 @@ export default function NewCharacterTemplateModal({
           )}
         </Field>
 
+        {!systemLocked && gameSystem === 'SHADOWDARK' && <Button type="button" variant="secondary" onClick={()=>setBuilding(true)}>Build a Shadowdark template</Button>}
         <Field
           label="Description"
           hint="What this template is for, and who it suits — shown on the card."

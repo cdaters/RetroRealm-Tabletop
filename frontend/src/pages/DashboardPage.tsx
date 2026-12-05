@@ -30,7 +30,7 @@ export default function DashboardPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { mascotUrl } = useTheme();
+  const { logoUrl, mascotUrl, appearance } = useTheme();
 
   const [selectedInvitation, setSelectedInvitation] = useState<CampaignInvitation | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -86,11 +86,11 @@ export default function DashboardPage() {
             {/* Left: Logo + Title */}
             <div className="flex items-center gap-4">
               <div className="p-1 rounded-lg bg-moss-green/10" aria-hidden="true">
-                <img src={mascotUrl} alt="" className="w-10 h-10 object-contain" />
+                <img src={appearance?.customLogoUrl || appearance?.customMascotUrl || logoUrl} alt="" className="w-10 h-10 object-contain" />
               </div>
               <div>
                 <h1 className="text-3xl font-bold text-brand-ink font-heading">
-                  CozyVTT
+                  {appearance?.instanceName?.trim() || 'RetroRealm Tabletop'}
                 </h1>
                 <p className="text-sm text-warm-gray">
                   Welcome back, {user?.displayName}
@@ -99,7 +99,8 @@ export default function DashboardPage() {
             </div>
 
             {/* Right: Actions */}
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <AboutButton />
               <Button
                 onClick={loadData}
                 disabled={loading}
@@ -125,7 +126,7 @@ export default function DashboardPage() {
               <Button
                 onClick={handleLogout}
                 variant="danger" className="flex items-center gap-2"
-                aria-label="Log out of CozyVTT"
+                aria-label="Log out of this instance"
               >
                 <LogOut className="w-4 h-4" aria-hidden="true" />
                 <span className="hidden sm:inline">Logout</span>
@@ -548,9 +549,6 @@ export default function DashboardPage() {
         </div>
       </main>
 
-      <footer className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 flex justify-center">
-        <AboutButton />
-      </footer>
 
       {/* Create Campaign Modal */}
       <CreateCampaignModal

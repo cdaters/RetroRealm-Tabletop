@@ -3,6 +3,9 @@
 # before anyone writes it up in public.
 blank_issues_enabled: false
 contact_links:
-  - name: Report a security vulnerability
-    url: https://github.com/CheekyChinchilla/CozyVTT/security/advisories/new
+  - name: Report a verified upstream CozyVTT vulnerability
+    url: https://github.com/CheekyChinchilla/CozyVTT/security
     about: Do not open a public issue for a vulnerability. This sends it privately to the maintainer.
+  - name: Report a RetroRealm Tabletop vulnerability privately
+    url: https://github.com/cdaters/RetroRealm-Tabletop/security/advisories/new
+    about: Send a private vulnerability report to the RetroRealm Tabletop maintainer.

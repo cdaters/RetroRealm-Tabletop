@@ -46,6 +46,6 @@ describe('the page title', () => {
 
     await waitFor(() => expect(getAppearance).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(document.title).toBe('CozyVTT');
+    expect(document.title).toBe('RetroRealm Tabletop');
   });
 });

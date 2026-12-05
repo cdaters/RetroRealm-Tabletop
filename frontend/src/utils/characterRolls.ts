@@ -8,7 +8,8 @@ import { attackPurpose, damagePurpose, strikePurpose } from './rollPurposes';
 
 // Re-exported so the many callers that reach for it here keep working.
 export { isValidDiceExpression };
-import { readCustomSkills, fifthEditionCustomSkillBonus, fifthEditionSkillBonus, fifthEditionSaveBonus } from '@/utils/rules/fifthEdition';
+import { ABILITY_KEYS, ABILITY_LABELS, formatModifier, readCustomSkills, fifthEditionCustomSkillBonus, fifthEditionSkillBonus, fifthEditionSaveBonus } from '@/utils/rules/fifthEdition';
+import { shadowdarkModifier, shadowdarkSpellDC } from './rules/shadowdark';
 import { fantasyD20PerceptionTotal, fantasyD20SaveTotal, fantasyD20SkillTotal } from '@/utils/rules/fantasyD20';
 import {
   HORROR_D100_CHARACTERISTIC_ROLLS,
@@ -28,6 +29,7 @@ import type {
   FantasyD20SavingThrows,
   FantasyD20Skills,
   HorrorD100Sheet,
+  ShadowdarkCharacterData,
 } from '@/types/game-systems';
 
 /**
@@ -526,7 +528,27 @@ export function getCharacterRolls(gameSystem: string | null, data: CharacterData
       return extractFantasyD20Rolls(data as FantasyD20CharacterData);
     case 'HORROR_D100':
       return extractHorrorD100Rolls(data as HorrorD100Sheet);
+    case 'SHADOWDARK':
+      return extractShadowdarkRolls(data as ShadowdarkCharacterData);
     default:
       return { abilities: [], skills: [], savingThrows: [], combat: [], hitDice: [] };
   }
+}
+
+function extractShadowdarkRolls(data: ShadowdarkCharacterData): CharacterRolls {
+  const abilities = ABILITY_KEYS.flatMap((ability) => {
+    const score = data.stats?.[ability];
+    if (score === undefined) return [];
+    const purpose = `${ABILITY_LABELS[ability]} check`;
+    const bonus = formatModifier(shadowdarkModifier(score));
+    return [{ label: `${purpose} ${bonus}`, purpose, expression: `1d20${bonus}`, supportsAdvantage: true }];
+  });
+  const score = data.castingStat && data.stats?.[data.castingStat];
+  const combat = score === undefined ? [] : (data.spells ?? []).flatMap(({ name, tier, lost }) => {
+    if (!name || !tier || lost) return [];
+    const purpose = `Cast ${name} (DC ${shadowdarkSpellDC(tier)})`;
+    const bonus = formatModifier(shadowdarkModifier(score) + (data.castingBonus ?? 0));
+    return [{ label: purpose, purpose, expression: `1d20${bonus}`, supportsAdvantage: true }];
+  });
+  return { abilities, combat, skills: [], savingThrows: [], hitDice: [] };
 }

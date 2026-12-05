@@ -163,6 +163,47 @@ describe('POST /api/characters with a game system that does not exist', () => {
 });
 
 describe('POST /api/campaigns', () => {
+  it('creates a Shadowdark campaign, saves and reopens its character, and imports a copy', async () => {
+    const gameSystem = 'SHADOWDARK';
+    const campaign = await owner.post('/api/campaigns').send({ name: 'Shadowdark test table', gameSystem });
+    expect(campaign.status).toBe(201);
+    const campaignId = campaign.body.campaign.id as string;
+    campaigns.push(campaignId);
+    expect(campaign.body.campaign.gameSystem).toBe(gameSystem);
+
+    const blank = await owner.get('/api/characters/templates/SHADOWDARK/blank');
+    expect(blank.status).toBe(200);
+    const created = await owner.post('/api/characters').send({ name: 'Mara', gameSystem, campaignId });
+    expect(created.status).toBe(201);
+    const id = created.body.character.id as string;
+    const data = {
+      characterName: 'Mara the Guide', stats: { str: 15 }, hp: { current: 3, maximum: 6 },
+      inventory: [{ name: 'Personal gear', slots: 0 }], spells: [{ name: 'Homebrew ward', tier: 1, lost: true }],
+    };
+    expect((await owner.put(`/api/characters/${id}`).send({ data })).status).toBe(200);
+    const read = await owner.get(`/api/characters/${id}`);
+    expect(read.body.character).toMatchObject({ name: data.characterName, gameSystem, data });
+    const imported = await owner.post('/api/characters').send({
+      name: 'Imported Mara', gameSystem, data: read.body.character.data,
+    });
+    expect(imported.status).toBe(201);
+    expect(imported.body.character).toMatchObject({
+      gameSystem, data: { ...data, characterName: 'Imported Mara' },
+    });
+
+    const modifiers = { str: -1, dex: 2, con: 0, int: 0, wis: 1, cha: 0 };
+    const npc = await owner.post(`/api/campaigns/${campaignId}/creatures`).send({
+      gameSystem, name: 'Local guide',
+      statBlock: {
+        gameSystem, ac: 11, hpMax: 5, level: 1, alignment: 'Neutral', speed: 'Near',
+        attributeModifiers: modifiers, abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+        actions: [{ name: 'Staff', description: '+1 to hit (1d4)' }],
+      },
+    });
+    expect(npc.status).toBe(201);
+    expect(npc.body.statBlock).toMatchObject({ gameSystem, attributeModifiers: modifiers, level: 1, speed: 'Near' });
+  });
+
   it('creates the campaign with the caller as its owner and GM', async () => {
     const res = await owner.post('/api/campaigns').send({ name: '  The Lantern Road  ', gameSystem: 'FIFTH_EDITION' });
 

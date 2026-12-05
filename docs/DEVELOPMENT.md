@@ -2,6 +2,8 @@
 
 This guide covers everything you need to run CozyVTT locally **for development work** — hot reload, exposed ports for debugging, source-mounted volumes.
 
+See [the repository engineering guidance](../AGENTS.md) for standing standards on scope, design, verification and milestone reporting.
+
 > 🚨 **Looking to deploy a production instance?** You're in the wrong file. See **[DEPLOYMENT.md](./DEPLOYMENT.md)** for the production setup guide (hardened Docker stack, Nginx reverse proxy, SSL/TLS, backups). Deploying the dev stack to a public-facing server is a security risk — it exposes the database port and runs services with hot-reload tooling and verbose logging.
 
 ---
@@ -119,6 +121,7 @@ Copy `backend/.env.example` to `backend/.env` and fill in the values.
 | `RATE_LIMIT_MAX_REQUESTS` | No | `300` | Requests per minute to `/api` from one address |
 | `CAMPAIGN_ARCHIVE_RATE_LIMIT` | No | `20` | Campaign previews, imports and exports per user per hour, counted apart |
 | `LOG_LEVEL` | No | `debug` in development, `info` in production | `debug`, `info`, `warn` or `error` |
+| `SHADOWDARK_CONTENT_MANIFEST` | No | — | Optional initial catalog for the Shadowdark Content Library. The first confirmed administrator edit switches persistence to the database. Mount its directory read-only in Docker. See [browser content selection](SHADOWDARK.md#browser-content-selection). |
 | `MAX_MAP_SIZE_MB` | No | `50` | Upload size limit for map images |
 | `MAX_TOKEN_SIZE_MB` | No | `5` | Upload size limit for token images |
 | `MAX_AUDIO_SIZE_MB` | No | `20` | Upload size limit for audio files |
@@ -1061,3 +1064,15 @@ current layer and crossover status.
 ### Contributing
 
 CozyVTT does not accept cold Pull Requests. If you'd like to contribute to the official project, please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+
+## Customizing instance artwork
+
+An authenticated platform administrator can update `customLogoUrl`, `customFaviconUrl` and `customMascotUrl` through `PUT /api/admin/settings`. Use paths served by the instance, such as `/my-table-logo.png`. Leave fields out to retain their values or send `null` for a field to restore its default. **Admin Panel → Appearance** controls the default theme and font. The image paths are API settings.
+
+To provide custom static files or replace built-in defaults, put your images under `frontend/public/` and rebuild. The defaults are `default-logo.png`, `default-mascot.png`, `favicon-32.png` and `favicon-192.png`. For installed home-screen apps, review `apple-touch-icon.png`, `icon-512.png` and the names in `manifest.webmanifest`. Existing home-screen shortcuts may need to be reinstalled after an update.
+
+## Downstream documentation at a release checkpoint
+
+Use the [maintained guide for the intended audience](README.md) when documenting changes. Repository maintainers use the separate documentation export procedure.
+
+For native macOS backend tests, use the same Node 26 patch release as the Linux test runner. Node 26.14.0 passed the eight previously failing suites on the development Mac. On 26.3.0 the Jest environment lost timer and fetch globals in these suites even though a plain Node process supplied them. Use a disposable PostgreSQL database for integration tests.
