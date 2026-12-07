@@ -12,74 +12,26 @@
  * - Handle browser autoplay restrictions via one-time click unlock
  */
 
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef } from 'react';
+import { useAtmosphereMute } from '@/hooks/useAtmosphereMute';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { currentVibeTrack, trackEndTarget } from '@/utils/ambientFallback';
 import type { AtmosphereAudioUpdatedBroadcast, AtmosphereEffectUpdatedBroadcast } from '@/types';
 
-const FADE_DURATION_MS = 1500; // 1.5-second crossfade
-
-// Smoothly interpolate audio.volume from current to target over FADE_DURATION_MS.
-// Calls onDone when complete (or immediately if already at target).
-/**
- * Stop and empty the player. Setting `src` to an empty string makes the
- * browser try to play the page itself (Firefox logs "Invalid URI. Load of
- * media resource failed"); removing the attribute and loading again leaves
- * it with nothing.
- */
-function unloadAudio(audio: HTMLAudioElement): void {
-  audio.pause();
-  audio.removeAttribute('src');
-  audio.load();
-}
-
-function fadeTo(
-  audio: HTMLAudioElement,
-  targetVolume: number,
-  onDone: () => void,
-  signal?: { cancelled: boolean },
-): void {
-  const start = audio.volume;
-  const delta = targetVolume - start;
-
-  if (Math.abs(delta) < 0.001) {
-    audio.volume = targetVolume;
-    onDone();
-    return;
-  }
-
-  const startTime = performance.now();
-
-  function step(now: number) {
-    if (signal?.cancelled) return;
-    const elapsed = now - startTime;
-    const progress = Math.min(elapsed / FADE_DURATION_MS, 1);
-    // Ease-in-out for a more natural feel
-    const eased = progress < 0.5
-      ? 2 * progress * progress
-      : -1 + (4 - 2 * progress) * progress;
-    audio.volume = Math.max(0, Math.min(1, start + delta * eased));
-    if (progress < 1) {
-      requestAnimationFrame(step);
-    } else {
-      audio.volume = targetVolume;
-      onDone();
-    }
-  }
-
-  requestAnimationFrame(step);
-}
+import { useAmbientMix } from './AmbientMix';
+import { alignPlayback, fadeTo, unloadAudio, tryPlay } from './nativeAudio';
 
 export default function AtmospherePlayer() {
   const { campaign, userRole, currentVibe, activeAtmosphereAudio, updateAtmosphereAudio, updateAtmosphereEffect } = useCampaign();
   const { socket } = useWebSocket();
+  const mix = useAmbientMix();
+  const master = mix?.master ?? 1, clockOffset = mix?.clockOffset;
+  const muted = useAtmosphereMute();
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  // Used to cancel any in-progress fade when a new command arrives
-  const fadeSignalRef = useRef<{ cancelled: boolean }>({ cancelled: false });
 
   // What the 'ended' listener needs, read at the moment the track finishes.
-  const endStateRef = useRef<{ isGM: boolean; vibeTrackId: string | null; volume: number }>({
+  const endStateRef = useRef<{ isGM: boolean; vibeTrackId: string | null; volume: number; revision?: string }>({
     isGM: false,
     vibeTrackId: null,
     volume: 0.5,
@@ -88,9 +40,10 @@ export default function AtmospherePlayer() {
     endStateRef.current = {
       isGM: userRole === 'GM',
       vibeTrackId: currentVibeTrack(campaign?.vibeSettings, currentVibe),
+      revision: activeAtmosphereAudio?.revision,
       volume: activeAtmosphereAudio?.volume ?? 0.5,
     };
-  }, [userRole, campaign?.vibeSettings, currentVibe, activeAtmosphereAudio?.volume]);
+  }, [userRole, campaign?.vibeSettings, currentVibe, activeAtmosphereAudio?.volume, activeAtmosphereAudio?.revision]);
 
   // ============================================
   // Initialize audio element once
@@ -106,23 +59,25 @@ export default function AtmospherePlayer() {
   }, []);
 
   // ============================================
+  // Muting keeps the playback clock and the table’s volume intact.
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.muted = muted;
+  }, [muted]);
+
   // A finished one-shot falls back to the vibe's track
   // ============================================
   //
-  // Only a non-looping track can end. The GM's client answers for the table:
-  // it re-asserts the current vibe's track, or clears the finished one from
-  // the stored state so a late joiner does not start it from the top. If the
-  // GM's browser is closed when the track ends, the table stays quiet until
-  // they are back, which is the price of the server not hearing audio.
+  // Natural completion can arrive before the server's next expiry check.
+  // Use the playback revision so a late message cannot replace a newer selection.
 
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !socket) return;
     const onEnded = () => {
-      const { isGM, vibeTrackId, volume } = endStateRef.current;
+      const { isGM, vibeTrackId, volume, revision } = endStateRef.current;
       const target = trackEndTarget(isGM, vibeTrackId);
       if (target) {
-        socket.emitAtmosphereAudioSet({ assetId: target.assetId, volume, loop: true });
+        socket.emitAtmosphereAudioSet({ assetId: target.assetId, volume, loop: true, ...(revision ? {revision} : {}) });
       }
     };
     audio.addEventListener('ended', onEnded);
@@ -132,19 +87,6 @@ export default function AtmospherePlayer() {
   // ============================================
   // Autoplay unlock helper
   // ============================================
-
-  const tryPlay = useCallback((audio: HTMLAudioElement) => {
-    const promise = audio.play();
-    if (promise !== undefined) {
-      promise.catch(() => {
-        // Autoplay blocked — attach a one-time click listener to unlock
-        const unlock = () => {
-          audio.play().catch(() => {});
-        };
-        document.addEventListener('click', unlock, { once: true });
-      });
-    }
-  }, []);
 
   // ============================================
   // WebSocket: atmosphere.audio.updated
@@ -159,7 +101,7 @@ export default function AtmospherePlayer() {
           assetId: data.assetId,
           audioUrl: data.audioUrl,
           volume: data.volume,
-          loop: data.loop,
+          loop: data.loop, revision: data.revision, positionMs: data.positionMs, startedAt: data.startedAt, paused: data.paused,
         });
       } else {
         updateAtmosphereAudio(null);
@@ -193,22 +135,31 @@ export default function AtmospherePlayer() {
     const audio = audioRef.current;
     if (!audio) return;
 
-    // Cancel any in-progress fade
-    fadeSignalRef.current.cancelled = true;
-    const signal = { cancelled: false };
-    fadeSignalRef.current = signal;
+    const turn = new AbortController();
+    const signal = turn.signal;
 
-    if (!activeAtmosphereAudio) {
+    if (!activeAtmosphereAudio || activeAtmosphereAudio.paused) {
       // Stop — fade out then clear src
       fadeTo(audio, 0, () => {
-        if (signal.cancelled) return;
+        if (signal.aborted) return;
         unloadAudio(audio);
       }, signal);
-      return;
+      return () => turn.abort();
     }
 
     const { audioUrl, volume, loop } = activeAtmosphereAudio;
     audio.loop = loop;
+    const { startedAt, positionMs = 0 } = activeAtmosphereAudio;
+    let lastCheck = -Infinity;
+    const align = () => {
+      if (typeof startedAt !== 'number' || audio.getAttribute?.('src') !== audioUrl) return;
+      const now = clockOffset === undefined ? Date.now() : clockOffset + performance.now();
+      alignPlayback(audio, now - startedAt + positionMs);
+      lastCheck = performance.now();
+    };
+    audio.addEventListener('loadedmetadata', align, { signal });
+    audio.addEventListener('playing', align, { signal });
+    audio.addEventListener('timeupdate', () => { if (performance.now() - lastCheck > 10000) align(); }, { signal });
 
     // Normalize URL for comparison (relative path vs window.origin + path)
     const normalizedNew = audioUrl.startsWith('http')
@@ -216,21 +167,24 @@ export default function AtmospherePlayer() {
       : window.location.origin + audioUrl;
 
     if (audio.src === normalizedNew) {
+      // A track whose first play was blocked still needs a gesture after a volume change.
+      if (audio.paused && !audio.ended) tryPlay(audio, signal);
       // Same track — just update volume
-      fadeTo(audio, volume, () => {}, signal);
+      fadeTo(audio, volume * master, () => {}, signal);
     } else {
       // New track — fade out current, swap, fade in
       fadeTo(audio, 0, () => {
-        if (signal.cancelled) return;
+        if (signal.aborted) return;
         audio.pause();
         audio.src = audioUrl;
         audio.load();
         audio.volume = 0;
-        tryPlay(audio);
-        fadeTo(audio, volume, () => {}, signal);
+        tryPlay(audio, signal);
+        fadeTo(audio, volume * master, () => {}, signal);
       }, signal);
     }
-  }, [activeAtmosphereAudio, tryPlay]);
+    return () => turn.abort();
+  }, [activeAtmosphereAudio, master, clockOffset]);
 
   // Invisible — no DOM output
   return null;

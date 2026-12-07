@@ -2,7 +2,7 @@
 
 This guide covers everything you need to run CozyVTT locally **for development work** — hot reload, exposed ports for debugging, source-mounted volumes.
 
-See [the repository engineering guidance](../AGENTS.md) for standing standards on scope, design, verification and milestone reporting.
+Use the [contribution guide](CONTRIBUTING.md) for scope, verification and reporting.
 
 > 🚨 **Looking to deploy a production instance?** You're in the wrong file. See **[DEPLOYMENT.md](./DEPLOYMENT.md)** for the production setup guide (hardened Docker stack, Nginx reverse proxy, SSL/TLS, backups). Deploying the dev stack to a public-facing server is a security risk — it exposes the database port and runs services with hot-reload tooling and verbose logging.
 
@@ -1073,6 +1073,6 @@ To provide custom static files or replace built-in defaults, put your images und
 
 ## Downstream documentation at a release checkpoint
 
-Use the [maintained guide for the intended audience](README.md) when documenting changes. Repository maintainers use the separate documentation export procedure.
+Use the [maintained guide for the intended audience](../README.md) when documenting changes. Repository maintainers use the separate documentation export procedure.
 
 For native macOS backend tests, use the same Node 26 patch release as the Linux test runner. Node 26.14.0 passed the eight previously failing suites on the development Mac. On 26.3.0 the Jest environment lost timer and fetch globals in these suites even though a plain Node process supplied them. Use a disposable PostgreSQL database for integration tests.

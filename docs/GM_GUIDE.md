@@ -5,7 +5,7 @@
 
 [Create a campaign](#creating-a-campaign), [invite your players](#inviting-players), and [add a map](#adding-maps-to-your-campaign). You can [pair a second screen](#pairing-a-dedicated-tabletop-display) to show what the party sees.
 
-So you're running the show as the game master, the GM for short. Welcome to the GM side of CozyVTT — where you get all the tools to build worlds, set the atmosphere, and guide your players through whatever story you have waiting for them.
+Use the GM controls to prepare rooms, choose who sees a discovery, and run encounters from the map.
 
 This guide focuses on GM-specific features. For general platform features (character sheets, dice, chat, etc.), refer to the [User Guide](USER_GUIDE.md).
 
@@ -43,8 +43,6 @@ From the **Dashboard**, click **Create Campaign**. Fill in:
 
 Click **Create Campaign** and you're taken directly to the campaign page.
 
-*Screenshot pending — Campaign creation modal.*
-
 ### Campaign Settings
 
 Once inside the campaign, click the **Campaign Settings** button (gear icon in the header) to open the Campaign Settings panel. It has four tabs:
@@ -53,8 +51,6 @@ Once inside the campaign, click the **Campaign Settings** button (gear icon in t
 - **Chat** — **Enable message cooldown**, off by default, makes everyone in the chat, you included, wait between messages, for the **Cooldown duration** you set (1 to 300 seconds). While someone waits, a line under their chat box counts down, such as "Wait 5s before sending another message"
 - **Members** — everyone in the campaign, the players you have invited who have not answered yet (under **Invited**, each with the date it runs out and an **×** to withdraw it), with **Invite Player**, the role picker that makes a member a **Player** or a **Spectator** (see [Changing a member's role](#changing-a-members-role)), the crown that hands the GM seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)) and the remove button (see [Removing a Player](#removing-a-player))
 - **Danger Zone** — **Delete Campaign**, shown only to the campaign's owner (whether or not they are still its GM) and to administrators, once the campaign's name is typed to confirm. It deletes the maps, tokens, chat history and session records; characters stay with their owners, and each uploaded file moves to the personal library of whoever uploaded it
-
-*Screenshot pending — Campaign settings panel.*
 
 Campaign Settings and the other side panels, the Map Library, Token Manager, Spirit Layer, Atmosphere, the Creature Library, Token Templates and the token editor, close the same way: press **Escape**, click **Close** (the **×** at the top of the panel, at least 44 pixels square on a phone or a tablet) or click outside the panel. While one is open, Tab moves only among its controls. A window a panel opens, such as **Invite Player**, closes alone on Escape and leaves the panel open.
 
@@ -66,8 +62,6 @@ To invite a player to your campaign:
 2. Type at least 2 letters of their display name in **Search by display name**, then pick them from the people who match. The search finds anyone on your instance whose name contains what you typed, and who isn't already a member, already invited, or waiting for an administrator to approve their account. If their whole name is one letter, type that letter: a single letter finds only people whose name is exactly that letter. It shows at most 20 people; if there are more, it says so, and typing more of the name narrows them down. They must have an account first
 3. Optionally tick **Also email them an invitation**
 4. The player sees the invitation under **Pending Invitations** on their dashboard. It runs out after 14 days if they have not answered; after that, or once you withdraw it from **Campaign Settings → Members → Invited**, you can invite them again
-
-*Screenshot pending — Invite player flow.*
 
 **About that checkbox.** It's off by default, and the invitation reaches them either way — the dashboard is what they actually accept from. Tick it only when a nudge in their inbox is genuinely useful; if they're sitting across the table from you, it isn't. If your instance has no mail server set up the option is greyed out and says so, rather than pretending to send something.
 
@@ -189,8 +183,6 @@ Create Map and Edit Map offer nothing outside these, and applying a **Grid detec
 A map holds up to **1,000 tokens**. Adding one more, or moving tokens onto a map that would take it past 1,000, is refused with a message; a map that already had more before version 1.5.1 keeps them, and you can still move, edit and remove them.
 
 A map made before version 1.5.1 may be larger than this. It still opens, and Edit Map still saves changes that leave its size alone, but fog of war and explored areas cannot be turned on for a map with more than 250,000 squares (500 by 500). Turning either on there says so, and a map that already had fog on shows none. To use fog on it, make it 500 squares or fewer on each side in Edit Map.
-
-*Screenshot pending — Map Library panel with multiple maps.*
 
 ### Drawing a map
 
@@ -359,8 +351,6 @@ Tokens are the visual representations of everyone (and everything) on the map.
 
 Click **Token Manager** (the crossed-swords icon) in the campaign header to open it.
 
-*Screenshot pending — Token Manager panel.*
-
 ### Creating a Token
 
 The Token Manager opens on the form for a new token. Fill in what applies, then click **Place on Map**; the token appears in the middle of the current map, ready to move into position.
@@ -375,8 +365,6 @@ The Token Manager opens on the form for a new token. Fill in what applies, then 
 - **Size (grid cells)** — Small/Med, Large or Huge
 - **Darkvision** — How far the token sees with no light, in grid squares (0 = none; at the usual 5 ft a square, 12 = 60 ft, and the hint works it out for the map's own scale); not offered for Objects
 - **Controlled by** — Which player may move it
-
-*Screenshot pending — Token creation form.*
 
 ### Token Roster
 
@@ -440,8 +428,6 @@ Temporary hit points don't add together, in 5E or in Fantasy d20. When the creat
 
 A Horror d100 sheet keeps no temporary hit points, since its rules give a character none. So the item isn't offered there, nor in a campaign with no game system.
 
-*Screenshot pending — NPC quick editor popup with image picker.*
-
 #### Turning a Token
 
 A token can face any direction, to show which way a creature is looking or a cart is pointing ([#89](https://github.com/CheekyChinchilla/CozyVTT/issues/89)):
@@ -464,7 +450,7 @@ The map updates immediately for everyone at the table — no one needs to refres
 
 A character's sheet supplies the default portrait when placed from the roster. A token still showing the previous portrait follows a sheet portrait change in campaigns the editor may update. A different token picture stays on that token. A player editing their own portrait cannot repaint tokens in a campaign where they are a spectator. A GM editing another person's sheet can repaint its following tokens in campaigns they run.
 
-In **Edit Token → Linked character sheet**, choose a campaign character or **No linked sheet**. This works on player tokens across the four game systems and Flexible campaigns. The sheet's owner must belong to this campaign and the systems must match. Multiple tokens may represent the same sheet. Each token keeps its controller, art, map position, conditions, notes, initiative, light sources and fuel. When sheet HP is available, its value takes precedence on the map. Unlinking reveals the token's previous standalone HP. Roster placement and **View Character Sheet** work as before.
+In **Edit Token → Linked character sheet**, choose a campaign character or **No linked sheet**. This works on player tokens across the four game systems and Flexible campaigns. The sheet's owner must belong to this campaign and the systems must match. Multiple tokens may represent the same sheet. Each token keeps its controller, art, map position, conditions, notes, initiative, light sources and fuel. When sheet HP is available, its value takes precedence on the map. Unlinking reveals the token's previous standalone HP. After restoring a campaign ZIP, invite the player and have them bring their character sheet into the restored campaign. On an unassigned player token, check **Give the selected sheet’s player control of this token**, then choose the sheet beside its owner’s name. The GM confirms both assignments in that selection. Repeat for that character’s tokens on other maps. Leaving the box clear links only the sheet. Roster placement and **View Character Sheet** work as before.
 
 #### Saving an Image to a Creature Template
 
@@ -507,8 +493,6 @@ For d20 systems (5E, Fantasy d20) the picker also has a **Roll mode** list of **
 | Horror d100 | Custom Roll only — a percentile system has no d20 rolls to offer |
 
 If a token doesn't have a stat block, or you're running one of the systems above that offers none, there's a custom roll box at the bottom of the picker — type any valid dice expression (e.g. `3d8+2`) and an optional label, then click **Roll**. The result appears in the **Dice** panel for everyone, with the token's name as context (e.g. *"Goblin: Scimitar Damage = 5"*); an obscured or hidden token, or one on the spirit layer, is named *Unknown creature* there, since the Dice panel reaches players who are not sent it.
-
-*Screenshot pending — NPC roll picker with stat-block-derived options.*
 
 ### Roll History
 
@@ -585,10 +569,14 @@ Click any creature in the library to expand its details, then click **Place on M
 - The creature's name
 - Its stat block (viewable and editable in the quick editor)
 - Its hit points, taken from the stat block's **HP Max** (creatures with no HP recorded start at 10 — adjust in the quick editor)
-- Its HP bar **shown to players**; untick **Show HP bar to players** in Edit Token to keep its hit points secret
+- Its player HP display, initially private. In **Edit Token**, enable **Show HP bar to players** to share exact HP.
 - Its image (if one has been associated)
 - Default disposition from the template (hostile, friendly, or neutral)
 - Display mode from the template (pog, top-down, or full-art)
+
+### Describing an NPC’s health
+
+In the NPC quick editor, turn off **Show HP bar to players** and choose **Health shown to other players**. Choose words or a three-step bar to show how the creature is doing on its map detail card. An observer sees *Uninjured* at full health, *Wounded* above half, *Badly wounded* at half or below, and *Down* at zero. Starting HP tracking in the quick editor preserves the current disclosure setting. A campaign export with tokens also keeps this preference. Temporary HP does not change the description. Hidden and obscured creatures follow their ordinary visibility rules. The controller keeps their existing access.
 
 ### Creating Custom Creatures
 
@@ -705,8 +693,6 @@ The **Token Image** field in the creature editor gives you two ways to set a pic
 
 The grid only ever shows images you have access to: platform-wide assets, your own personal uploads, and assets belonging to campaigns you're a member of. Uploads are validated by their actual file contents rather than their file extension, so renaming a document to `.png` won't get it through.
 
-*Screenshot pending — Creature editor with the token image picker expanded.*
-
 Whatever you choose here becomes the default image for every token placed from that creature. To change the image on a single token that's already on the map without touching the template, use the quick editor instead — see [Changing a Token's Image](#changing-a-tokens-image).
 
 ### Duplicating SRD Creatures
@@ -781,12 +767,20 @@ A large campaign takes as long to export as your connection needs; nothing gives
 - With **Include audio assets** ticked, the sound files the atmosphere uses, so each period and the ambient track play again in the imported campaign. Without it, the imported campaign's periods and ambient sound have no track, the import window says which, and you can choose new ones in the Atmosphere panel
 
 **What's NOT included:**
-- Character sheets (player privacy)
+- Character sheets in a standard export. In Shadowdark, the GM can opt into private party recovery as described below.
 - Chat history
 - Session records
 - SRD creatures (they're re-imported on the target instance)
 - User accounts or membership data
 - A picture or sound file that is itself a symbolic link on the server; the backend log names it
+
+### Recovering a Shadowdark party
+
+Choose **Include private party sheets and equipment** in Campaign Settings when transferring a game to a trusted GM. Anyone holding the ZIP can read the sheets, their notes, equipment definitions and GM-only magical properties. Personal Notes stay with their authors. This option includes ordinary floor lanterns and torches. Add **Include treasure award history** and **Include prepared encounters and placement history** to bring those records too.
+
+Import with map tokens enabled. Open **Campaign Settings → Members** and invite the receiving players. Each entry under **Review imported party** names its source owner by number. Entries stay privately pending across sign-outs until you apply a choice. Choose a destination owner to restore a separate sheet with its inventory, then choose who may control its map tokens. Multiple tokens can represent the same sheet. A mount keeps its own inventory and its written handler description.
+
+To use an existing character, select the destination sheet by name, owner and identifier. This keeps that sheet's current inventory and discards the archived inventory. A character with a deployed light requires a separate sheet to restore that light. **Exclude** discards that archived sheet and leaves its tokens unpaired. The original ZIP remains available for a fresh import. Real-time fuel arrives paused at its saved balance. Lights that shared a clock keep sharing it.
 
 ### Importing a Campaign
 
@@ -1020,8 +1014,6 @@ Need a break? Click **Pause Session**. This:
 - Stops players moving and turning their tokens and drawing on the map; they can still erase their own drawings
 - Shows players a banner above the map: *Session is paused. Token movement is disabled, and rolls from the Dice tab stay on your own screen.*
 
-*Screenshot pending — Paused session indicator from player view.*
-
 Click **Resume Session** when you're ready to continue. The same session carries on, and its timer still counts from when it started. Anything you change on the map during the break, such as tokens you hide, move or add, or a map you switch to, stays as you left it: the snapshot pausing takes is a record of where the break began, not something the app puts back.
 
 ### Ending a Session
@@ -1033,8 +1025,6 @@ Untick **Save game state** in the dialog to take no new snapshot. If you paused 
 The dialog also offers a **Session Notes** box. Whatever you write there is kept with that session and shown to **everyone in the campaign** under **Session → Past Sessions**, newest first, with the date and how long you played. It is the recap your players read before the next game, so write it for them rather than as a private reminder — there is nowhere here that hides notes from the table.
 
 Leaving it blank is fine; the session still appears in the list, marked as having no notes.
-
-*Screenshot pending — End session confirmation dialog.*
 
 ### Editing or clearing a past session's notes
 
@@ -1062,8 +1052,6 @@ As the GM, chat works the same as it does for players — type and hit Enter to 
 This is perfect for behind-the-screen perception checks, wandering monster rolls, and dramatic reveals.
 
 **Whispers.** Choose one member in the **To** list above the message box, or start a message with `/w` or `/whisper` and their name, and only the two of you see it (see [Whispering to one person](USER_GUIDE.md#whispering-to-one-person)). Your whispers keep the GM's shield, and players find you in a **GM** group of your own at the top of their **To** list, so nobody can pass for you by taking your name. Players can whisper to you and to each other, and a whisper between two players is theirs alone: you do not see it, live or in the chat history. Whispers are stored like all chat, so whoever runs the server can read them in its database and its backups. If someone uses whispers to harass another member, removing them from the campaign stops it at once (see [Removing a Player](#removing-a-player)).
-
-*Screenshot pending — Secret dice roll option.*
 
 ### The Vibe Tracker
 
@@ -1156,8 +1144,6 @@ A token's menu, a door's and a character's open as a list from the bottom of the
 ### Starting the Initiative Tracker
 
 The **Initiative** tab in the right sidebar is always there, for you and your players. Add the combatants (below), roll or set their initiative, then click **Start Combat**: round one begins with the first combatant in the order. Players see each combatant in their own tracker as you add it, apart from creatures you have hidden, ones on a map you have not switched to, and ones on the other plane from the player (see [The Spirit Layer](#the-spirit-layer)).
-
-*Screenshot pending — Initiative tracker with active combat.*
 
 ### Adding Combatants
 
@@ -1534,8 +1520,6 @@ The same goes for a token while you carry it. A player sees it move only while i
 
 Sight is worked out from the middle of each token. A Large or Huge token sees from the centre of the squares it covers, and another token counts as seen when the middle of its squares can be seen: a large creature whose middle is behind a wall stays off a player's map even if its edge reaches past the wall.
 
-*Screenshot pending — Map settings with Dynamic Lighting checkbox.*
-
 ### Global Illumination
 
 **Global Illumination** is a per-map switch, in **Edit Map** and at the top of the **Lights** panel. With it on, everything in a token's line of sight counts as lit, so walls are all that limit what a player sees; lights only add glow. With it off, lights and darkvision decide: a player sees what their tokens' darkvision reaches, plus whatever a light source lights, and the square they stand on.
@@ -1618,7 +1602,7 @@ Switch to **Select** mode to click on a light. You can then drag it to repositio
 
 #### Carried lights and timers
 
-Right-click or long-press a token and choose **Manage Light Sources**. You can also open **Lights → Manage light sources**. Add a light to a player, creature or object token. A standalone token can carry multiple sources, including when its player uses a sheet on paper. To add a timer to a fixed light, place it as usual and then choose **Manage** beside it in the list.
+Right-click or long-press a token and choose **Manage Lights**. You can also open **Lights → Manage Lights**. Add a light to a player, creature or object token. A standalone token can carry multiple sources, including when its player uses a sheet on paper. To add a timer to a fixed light, place it as usual and then choose **Manage** beside it in the list.
 
 - **Ignite** starts a timed source. **Pause clock** holds the remaining time and leaves the light shining. **Resume clock** restarts consumption. A shared clock pauses or resumes for all its lights.
 - **Douse** puts a source out. The source keeps unused fuel when **Save unused fuel when doused** is selected. **Cover** stops the light while the clock keeps running. **Refuel** loads an empty reusable source. **Replace fuel** discards any remaining supply and loads a fresh one.
@@ -1627,7 +1611,7 @@ Right-click or long-press a token and choose **Manage Light Sources**. You can a
 
 Timers keep running through combat, browser closures, breaks and server downtime. Pause explicitly before a break if your table wants to save fuel. The [Shadowdark settings](SHADOWDARK.md#real-time-light-clocks) offer a shared clock and a fresh clock for the group.
 
-CozyVTT campaign archives preserve managed lights and their links when their tokens are included. The imported copy starts with timed sources paused at the export's remaining time. A whole-instance backup preserves absolute deadlines. Universal VTT files include fixed material-plane light geometry. Timed fixed lights come in switched off. Carried lights, spirit-plane lights and timer state stay in CozyVTT.
+CozyVTT campaign archives preserve managed lights and their links when their tokens are included. Real-time clocks arrive paused at their remaining time. Shadowdark round clocks keep their remaining rounds, their shared or independent setting, and their running or paused state. The importer creates a separate campaign clock. If an encounter was interrupted, use **Recover round clock** in the imported Solo workspace. Select **Include dropped equipment lights** to bring along ordinary floor lanterns and torches. A full instance backup also preserves held and magical items. A whole-instance backup preserves absolute deadlines. Universal VTT files include fixed material-plane light geometry. Timed fixed lights come in switched off. Carried lights, spirit-plane lights and timer state stay in CozyVTT.
 
 ### Previewing the Player View
 
@@ -1665,8 +1649,6 @@ There are two ways a player ends up there:
 - **The whole table at once.** Click **Spirit Layer** (the ghost icon) in the campaign header and open the veil with the switch at the top of the panel. Every player is in the spirit realm until you close it again.
 - **One player at a time.** Give a player control of a token that lives on the spirit layer. Any player controlling a *visible* spirit-layer token on the current map sees the spirit realm; everyone else stays on the material plane. **Hiding that token takes the player back to the material plane:** a hidden token does not count, so hide it only when you mean them to leave. A spectator is never moved by a token, only by the whole-table switch above.
 
-*Screenshot pending — Spirit Layer control panel.*
-
 Players in the spirit realm see a pulsing **Spirit Realm** badge in the corner of the map, so they know why the view changed.
 
 > **A player in the spirit realm cannot see ordinary tokens — including their own.** That is the point: they have left the material plane. It has one surprising consequence, below.
@@ -1686,10 +1668,6 @@ The **Spirit Layer** panel offers five looks for the spirit realm:
 - **Shadow** — dark and ominous
 - **Dream** — shifting violet, for a fey or psychic realm
 - **Custom** — your own colour (great for matching your game's lore, e.g., a sickly green necrotic haze), with one of four animations: **Particles**, **Shimmer**, **Shadow** or **Rainbow**
-
-*Screenshot pending — Map with wispy spirit layer overlay.*
-
-*Screenshot pending — Map with custom color spirit layer overlay.*
 
 ### Token Visibility in the Spirit Layer
 
@@ -1711,8 +1689,6 @@ Set the mood with audio and visual effects — the Atmosphere panel is your tool
 
 Click **Atmosphere** (the cloud icon) in the campaign header.
 
-*Screenshot pending — Atmosphere panel.*
-
 ### Ambient Audio
 
 Upload audio files to your Asset Library (type: **Audio**; MP3, Ogg or WAV, an Ogg file recorded in Opus included), then select them in the Atmosphere panel. All connected players hear the audio automatically.
@@ -1723,7 +1699,27 @@ Upload audio files to your Asset Library (type: **Audio**; MP3, Ogg or WAV, an O
 
 **Which tracks you can play.** The panel lists your own audio, anything in the global library, and audio uploaded to this campaign. Audio belonging to a *different* campaign is not offered, even one you play in, because it belongs to that table.
 
-**Vibes carry their own music.** A track picked in the period editor starts whenever you switch to that period. The Atmosphere panel then acts as a live override: stop its track, or let a non-looping one finish, and the vibe's music comes back on its own. Stopping the vibe's own track from the panel silences the table until the next vibe switch. The return after a finished one-shot is sent by your browser, so keep your tab open while one plays.
+**Vibes carry their own music.** A track picked in the period editor starts whenever you switch to that period. The Atmosphere panel then acts as a live override: stop its track, or let a non-looping one finish, and the vibe's music comes back on its own. Stopping the vibe's own track from the panel silences the table until the next vibe switch. For a recording with a readable duration, the server returns to the current vibe track even if you close your tab. If that track is unavailable, music falls silent. For a file whose duration cannot be read, keep the GM tab open for a prompt return. The server clears an abandoned one-shot after at most six hours.
+
+Under **Atmosphere → Ambient layers**, add up to four sounds alongside the music. Choose a file and select **Play**. **Table master volume** adjusts music and environmental sounds together. **Pause music** holds the soundtrack while ambience continues. Each layer has its own volume, fade, loop, pause and stop controls. **Preview** plays on your device. Pause keeps the position for the next play. Stop returns that layer to the beginning. Remove frees its channel. When exporting a campaign, include audio to carry its ambient mix. The destination GM starts the imported layers.
+
+**Saved soundscapes** lets you prepare up to twelve mixes for the current map. Set up the music, ambient layers, master level, weather and map sounds, name the scene, then choose **Save current mix**. Play continues while you save or review it. Select a saved mix to see its tracks, levels, fades and spatial sounds. **Apply reviewed mix** replaces those settings together and restarts the tracks marked Playing. A missing recording leaves the current mix intact. Use **Update from current mix** to revise the selected scene. Campaign exports with audio include the saved mixes and their recordings; the receiving GM decides when to apply one.
+
+**GM soundboard** holds up to 32 prepared effects. Under **Prepare effect**, choose the recording, name it, and set its volume and maximum seconds. Listen with **Local audition**. Favorites appear first, and **Find effect** searches names, categories and tags. Save it, then use **Play**, **Replay** or **Stop** during play. Triggering a cue replaces the previous soundboard effect. Music, ambient layers and map sounds keep playing.
+
+The effect ends at the recording’s natural end or the chosen time limit. The server closes the effect at the earlier of the duration it can read from the file and the limit you set. If the duration is unavailable, it uses your limit. Choose a window close to the clip’s length. A closed GM tab leaves the deadline in force. Campaign exports with audio carry the prepared board and import it silent.
+
+**Map sound check** lets you listen from a seat before sharing a sound. On the active map, open Atmosphere, expand the check and choose a player or the public party. Enter the source square counting from the top left, its hearing radius in feet, and its plane. Select **Check listening level**. Choose a file and check again to audition it on your device. The closest eligible listener sets the level, which falls to silence at the radius. With **Muffle through walls** enabled, a closed barrier halves the level once. Opening the door clears that reduction. Check again after moving a token or changing a door. The audition is local to the GM.
+
+For rain under an awning, a roaring crowd or a quiet interior, choose **Environmental zone** under **Sound area**. Tap at least three corners in order, or enter X and Y from the upper left and choose **Add corner**. **Undo corner** removes the last point. Set the source volume, check the public party or a player, then enable and save. A zone plays once at its configured level when any eligible piece is inside. Overlapping zones play together. Lighting and walls are configured separately. Zones and fixed sounds share the four map-sound places.
+
+To leave a sound on the map, choose its file, tap its square on the map preview and set its radius. You can also enter the column and row. The shaded circle shows the hearing radius. Give the sound a private name, choose its volume and select **Save map sound**. Turn on **Enable for listeners** when you want the table to hear it. Each map can hold four independent sources alongside the music and four ambient layers. Reopen a saved sound to move, adjust, disable or remove it. A non-looping source plays once within the time window you set. It falls silent at the end of the file or window. Set a window close to the clip's length to limit how long listeners can fetch it.
+
+Players hear from their controlled characters and companions. The GM hears from the public party. A spectator has no personal listener. A sound changes level after a move is put down or a door changes. On returning within range, the listener joins the running timeline. To carry prepared sounds into another campaign, export with **Include audio**. The receiving GM reviews the imported sources and saves an enabled source to start it.
+
+
+
+Use **Mute sound on this device** in the table header (under **More** on a smaller screen) when another device supplies the room’s sound. The volume control in the Atmosphere panel still sets the track level for everyone.
 
 **What your players can hear.** The sound is not relayed from your computer; each player's browser fetches the track from your CozyVTT instance. So while a track is playing, everyone in the campaign can fetch that one track, including a track from your personal library. Stop it, and it is private to you again. Nothing else in your library is exposed, and no one can browse or list your audio.
 
@@ -1741,8 +1737,6 @@ Visual particle overlays render on top of the map to complement your audio. Choo
 | Sparkles | Twinkling magic particles |
 | Snow | Gentle snowfall with horizontal sway |
 | Wind | Horizontal wind streaks and gust clouds |
-
-*Screenshot pending — Map with atmosphere effect applied.*
 
 **Pro tip:** Layer effects purposefully. Spooky dungeon? Set the vibe to night and add mist. Forest ambush? Leaves with suspenseful audio. Magical temple? Sparkles with ethereal music.
 
@@ -1768,8 +1762,6 @@ The one exception is an **initiative order**, which lives only while the server 
 ### Resuming a Session
 
 When you're ready to play again, navigate to the campaign and click **Start Session**. Players will see token positions and map exactly as you left them.
-
-*Screenshot pending — Campaign page loading with preserved state.*
 
 ### Multi-Session Campaign Tips
 
@@ -1825,7 +1817,7 @@ In a Shadowdark campaign, open the Creature Library and choose **Import Shadowda
 
 ### Starting Shadowdark characters and equipment
 
-Use **Character Templates → New Template → Shadowdark RPG** to prepare a level-zero replacement or level-one starter. Choose **Build a Shadowdark template**, review the sheet and confirm publication. Your table can copy it from Character Templates. Configure personal sources for templates and campaign sources for characters being created directly in a campaign. **Equipment lights** on a linked token lets its controller manage verified supplies. The GM can adjudicate uncertain transfers and choose the campaign clock policy. [Shadowdark creation and equipment](SHADOWDARK.md#building-a-character-or-template)
+Use **Character Templates → New Template → Shadowdark RPG** to prepare a level-zero replacement or level-one starter. Choose **Build a Shadowdark template**, review the sheet and confirm publication. Your table can copy it from Character Templates. Configure personal sources for templates and campaign sources for characters being created directly in a campaign. **Carried Light** on a linked token lets its controller manage verified supplies. The GM can adjudicate uncertain transfers and choose the campaign clock policy. [Shadowdark creation and equipment](SHADOWDARK.md#building-a-character-or-template)
 
 ### Preparing a Shadowdark session
 
@@ -1833,7 +1825,17 @@ Use **Character Templates → New Template → Shadowdark RPG** to prepare a lev
 
 Choose the campaign’s approved packs in **Campaign Settings**. Open the **Creature Library** to import the enabled source and duplicate a creature before customizing it. Put a player token on the active map, open **Edit Token**, choose **Linked character sheet**, and assign the campaign player who will control it. Linking a sheet and granting control are distinct decisions. Test one ability check and one equipment action from an ordinary player's view.
 
-Keep using **Manage Light Sources** for a GM light on a standalone token. Use **Equipment lights** for a linked inventory. Existing handwritten gear requires explicit adoption. The regular player account on a second screen sees the player-filtered map using its assigned token and vision. To show what the whole party can see, use the display described under [Pairing a dedicated tabletop display](#pairing-a-dedicated-tabletop-display). Capture a full instance backup when deployed equipment lights must survive recovery. A campaign export alone omits them.
+To share a room’s prepared opposition, select **Include linked encounters and their creature definitions**. Review the encounter, each campaign creature or NPC template, and the private notes in the downloaded file. This works with your campaign’s custom creatures and NPC templates. Choose **Include linked room and token pictures** to package their artwork and the private picture attached to each keyed room. The preview shows each included image once. Use a single-frame PNG, JPEG, WebP or GIF up to 150 KB per image, with the complete package under 256 KB. The receiving GM gets local copies. Opening or importing a room picture keeps it private until the GM shares it through an existing player-facing tool. The receiving GM opens the room and chooses **Review linked encounter** to place the group. Importing its preparation creates no tokens and spends no encounter rolls.
+
+Choose **Include this map’s base picture, grid and walls as a prepared scene** to take the selected map layout with the rooms. On import, check **Create a separate playable map**, enter a name and instance key, and review the scene and its dependencies. **Open prepared map** opens it for the GM while players stay on the current map. The same instance key recognizes the same map in this campaign. A different key creates another playable copy using the same local base picture.
+
+Each fresh scene starts with fog enabled. Walls, their prepared door states, grid scale and wall collision settings travel with the scene. Tokens enter play when the GM places them. Character positions, exploration, lighting, timed sources, annotations and spirit layers belong to the running campaign. The picture and package size limits also apply to the scene base.
+
+When another GM passes a room collection on to you, the rooms, treasure and documents keep their original identities. You can review the original package and the forwarded one on the same map. A matching resource shows as installed. A local edit shows as a conflict. Copies made before the application recorded origins can acquire them by importing their original file again on that map.
+
+In initiative, click or tap a creature’s name and choose **Inspect stat block**. With a keyboard, focus the name and press Enter. The creature opens in the same reference area as a map-token inspection. Open its map first if the encounter spans several maps.
+
+Keep using **Manage Lights** for a GM light on a standalone token. For a linked inventory, choose **Carried Light → Carry Light** to use supplies or **Inspect carried and dropped lights** to check fuel, cover a lantern or move a light. GMs can also reach **Manage Lights** from this submenu. Existing handwritten gear requires explicit adoption. The regular player account on a second screen sees the player-filtered map using its assigned token and vision. To show what the whole party can see, use the display described under [Pairing a dedicated tabletop display](#pairing-a-dedicated-tabletop-display). Choose **Include dropped equipment lights** in campaign export to copy ordinary floor lanterns and torches and their remaining fuel. On import your players can pick them up from the map. Real-time clocks start paused. A backup of the full instance also preserves held equipment, character ownership, magic-item awards and their receipts.
 
 ### Choosing which tokens provide sight
 
@@ -1862,3 +1864,130 @@ In the wall tool, choose **Secret door** to draw a concealed passage. Players se
 In the character's roster menu, choose **Give character to a player**, select a current player, and choose **Offer character**. The recipient accepts or declines in the campaign roster. An offer expires after 24 hours. Making another offer for the same character replaces the previous one. If someone edits the sheet before acceptance, review it and make a fresh offer.
 
 Acceptance preserves the sheet, portrait reference, inventory, linked token identities and running light clocks. Unassigned linked tokens and those controlled by the old owner pass to the recipient. Deliberate third-party controllers keep their assignments. The GM can offer a character only in its assigned campaign. Resolve links to another campaign before a handoff.
+
+## Random tables
+
+Open **Campaign Info → Random tables** to keep lists of rumors, room details or encounters for this campaign. A table can use dice ranges or weights. With `2d6`, a total of 7 is more common than a total of 2. For weights, combine identical outcomes into one weighted row. Use **Then roll another table** when an outcome needs a second roll.
+
+Roll digitally, or enter each face you rolled at the table. Multi-step results show each roll in order. Results stay in the GM dialog until you choose **Share result in chat**. Anyone who can read the campaign chat can read a shared result.
+
+Use **Download table file** to carry a version 1 library to another campaign. **Add tables from a file** adds its tables after validating the combined library. It refuses duplicate IDs, missing links and circular references. Keep this separate export with any campaign ZIP that needs its tables. Try the original [cistern and workshop examples](../Examples/RandomTables/workshop.json).
+
+To bring in one table, open **Paste a table**, choose Markdown, CSV, TSV or plain text, then select **Review pasted table**. For two-column tables, use a dice expression such as `d6` or **Weight** as the first heading and put the result in the second column. Plain text gives one equally likely result per line. Name and review the draft before saving. The server checks weights and requires each possible dice total to be covered once. Spreadsheet users can paste TSV or export CSV locally.
+
+#### Take selected tables to another campaign
+
+Open **Random tables → Portable table collections → Export collection**. Give the file a title and version, enter credits and select the tables you want to share. **Prepare collection file** lists the tables it includes. If one table rolls on another, the file includes both. Download it and share it with the destination GM.
+
+In the other campaign, open **Portable table collections**, choose the file and review its table list. Change your selection and choose **Review selected tables** to see required links. **Import reviewed tables** saves the selection together. An identical installed table is skipped. If a table differs, open **Compare** and read the installed and incoming rolls and results. Choose which version to keep for each conflict, then **Review conflict choices**. **Import reviewed tables** applies your choices together. If another GM edits the library, review the file again.
+
+For separately named packages, give each a **Package key** such as `copper-workshop`. Use that key when exporting a later edition from the same campaign. The title can change. Overlapping named packages from that campaign share the same table identities. A blank key produces the original version 1 format; named packages use version 2. A file re-exported from a different campaign has a new origin. The file carries table definitions and credits. Maps, journal entries and roll history stay with the campaign. Only campaign GMs can use this workflow. Files can hold up to 50 tables and 256 KB.
+
+## Prepare keyed map locations
+
+Open **Keyed locations** on the map. Create a numbered location, then choose **Choose marker position** and click the map. Click a numbered marker to open its editor during play. Use the search box to find a location by number or name. Record the room description, read-aloud text, notes, traps, hazards, secrets, encounters and treasure in their own fields. You can connect related rooms, select artwork and link a document with an optional Markdown heading. Opening a linked document uses its existing permissions and edit controls.
+
+Open a saved keyed location and choose **Pin location reference** to keep its description and read-aloud text beside the map. You can keep four locations open, expand hazards or secrets, and use **Edit location** to change the saved entry. Your browser remembers those pins for your account and map. **Unpin** closes a reference.
+
+To give players an account of what they discovered, choose **Review discovery to share**. The draft starts with the saved read-aloud text. Review the title and text before you choose **Share discovery**. Players can read the shared entry under **Discoveries** on the current map. Later edits to the private location stay with the GM until you share a new version. You can also retract the shared entry.
+
+Keep secret text in the keyed location or in a private document. Linking a campaign-shared document does not change the access it already grants. To reuse prepared rooms and linked treasure in another game, use **Portable room collections** below. Discoveries and completed-room status belong to the original game. For a portable campaign, select **Include private keyed rooms and treasure**. Rooms keep their map positions, linked headings, encounter groups and parcels. Previously shared discoveries return as private drafts. Open each keyed location and choose **Review discovery to share** to release it to the receiving campaign. Linked text and Markdown documents and room artwork go into the receiving GM’s private library. Personal Notes stay with their authors.
+
+### Move prepared rooms and treasure to another map
+
+Open **Keyed locations → Portable room collections → Export rooms**. Give the package a title, a reusable key and an edition. Select rooms and choose whether to include their treasure parcels. **Prepare room package** lists the rooms and parcels before download. Linked rooms come along automatically. Anyone with the file can read its GM notes, secrets and treasure.
+
+If a room links to a document, select **Include full linked text and Markdown documents**. Review the document names before downloading. The file carries the entire text, including sections outside the linked heading. Each document can contain up to 128 KB, within the 256 KB package limit. Documents containing embedded library assets need those assets transferred separately and cannot yet be packaged.
+
+The receiving GM gets a private copy in the Asset Library. Rooms that refer to the same document share that copy and keep their individual heading references. Open it from the imported room. Sharing a room discovery does not share the document. A later import flags edits to the receiving copy for review.
+
+On a map using the same game system, choose **Import rooms**, open the file and review the selection. The preview identifies required links, existing copies and conflicts. **Import reviewed rooms and treasure** adds the rooms and parcels together. Imported rooms start prepared and private. Coordinates follow grid squares on the receiving map. Each map gets its own copies; editing or revealing a room in one leaves the others alone.
+
+Select the linked documents, encounters and pictures needed by the rooms you export. Include the linked encounter when a parcel refers to it. If a parcel needs an installed equipment or magic definition, clear **Include linked treasure parcels** to transfer the rooms without it. When a destination room or parcel differs, open **Compare** and read the installed and incoming fields. Choose **Keep installed** or **Use incoming** for each change, then **Import reviewed rooms and treasure**. A room keeps its current play status and shared discovery. A parcel update edits its definition and leaves prior awards intact. Occupied room numbers and out-of-bounds positions block incoming replacements.
+
+If an encounter has the same formation and sources, you can keep its installed name and description or apply the incoming wording. The choice affects future uses of that prepared group. Creatures already on the map and placement receipts keep their state. When the file contains the exact installed picture under a different name, choose **Keep installed** to preserve your library label. Changed image bytes, changed document contents, different formations and edited creature or NPC definitions block the affected selection. Select a different room or prepare a separate playable instance to review those editions side by side.
+
+### Plan outdoor daylight and indoor darkness
+
+On the GM map, open **Lights → Plan lighting regions**. Add a named region, choose **Outdoor daylight** or **Indoor darkness**, then tap its corners on the preview. You can also enter corner coordinates in squares from the upper-left corner. Close the polygon by saving at least three corners. Boundaries must stay on the map and cannot cross themselves.
+
+Later regions take precedence where they overlap. Select a region and choose **Give highest priority** to bring it above the others. **Undo last corner** lets you redraw a boundary. Choose **Save lighting plan** before closing. A concurrent edit requires reopening the plan to review the other GM session’s saved version.
+
+On a map with dynamic lighting enabled, **Preview saved party lighting** shows what the party could see with the saved plan. The preview uses the party’s sight, actual wall and door positions, fog, and currently lit sources. With no party token supplying vision, the preview is dark. To draw a rectangular room, choose **Rectangle** and mark opposite corners. **Snap map clicks to grid** aligns pointer input to whole squares. Numerical coordinates still allow tenths of a square.
+
+After reviewing the snapshot, choose **Apply reviewed lighting to paired display**. The paired table follows the approved revision as tokens move, doors open and fuel burns out. You can save and rehearse another draft while the table continues to use the earlier revision. **Restore map default on display** ends the presentation. For individual screens, **Apply to display and personal sight views** shares that revision with the paired display and each seated player. In the map toolbar, **My sight** opens a read-only view through that player’s controlled tokens. A wall can leave two players on the same map with completely different views. This window updates when the active map, control, doors, or fuel changes. The ordinary player map also uses the approved terrain. A player moves their own token directly on that map. Once personal lighting has been approved, player seats receive clipped pictures through the map. Withdrawing approval restores its default lighting and keeps the original picture private to those seats. Artwork already distributed separately or previously viewed can remain on a player's device. To close personal sight while keeping the paired table lit, review the snapshot and apply it to the paired display alone. Native campaign imports start with private drafts so the receiving GM can review the scene before showing it. Include private keyed rooms in a native campaign export to carry the lighting plans into the receiving campaign.
+
+Use **Preview player view** on the live map to check an approved scene. Choose a player for that seat’s view, **Party** for shared sight, or a token for its own viewpoint. **Follow my selection** follows the token you select. Return to GM view to see the full map. **Preview saved party lighting** in the lighting editor continues to rehearse the saved draft independently.
+
+**Reusing a picture across maps.** You can use the same upload in several scenes. A player viewing a protected scene receives only the terrain their characters can see. Showing an ordinary map allows the table to load that map’s complete background, including areas covered by its visual fog. A handout showing the full picture also reveals those details. When the layout is a surprise, apply protected lighting on every scene using that picture before showing it, and use a cropped illustration for handouts. Switching maps closes the old scene’s picture address. Players can retain artwork they have already received.
+
+
+### Prepare and place an encounter group
+
+Open **Encounters** on the GM map and choose **New group**. Add creatures from the Creature Library or campaign NPC token templates. Give each row a count such as `2` or `1d4+1`, a name, and an offset from the anchor square. Copies in one row extend to the right by their footprint width. Rows start hidden. Save the group. A keyed location’s **Prepared encounter** field can link to a group from that campaign.
+
+Choose an anchor in grid squares, measured from the lower-left corner. Opening a linked encounter starts the anchor at the room marker. **Use physical dice** accepts individual faces in roll order. **Preview placement** shows the rolled creatures, their visibility and numbered footprints. Move the anchor or edit the formation if any footprint overlaps a token, crosses a blocking wall on a movement-restricted map, or extends off the map. **Place reviewed creatures** adds the entire group. Each placed token has its own hit points and stat block.
+
+To reuse a formation already on the map, open **Encounters → Prepare a group from map creatures**. Select the library-linked creatures by name and square, then choose **Review selected formation**. The draft keeps their relative positions and hidden states. Give the group a name and save it. Saving leaves the selected creatures in place. During play, use **Reveal selected** or **Hide selected** on the same list to change their visibility together. These two controls also work for NPCs without a library source. Each player sees the result through their usual map and initiative permissions.
+
+When exporting a campaign for another GM, select **Include prepared encounters and placement history** to copy its groups and remember which placements already happened. Use custom creatures and NPC templates saved in that campaign. The export names a group that needs an outside library entry so you can replace that member. Anyone holding the file can read your private encounter notes and hidden formations. Restoring the campaign gives its creatures and templates fresh identities. Retrying an old placement leaves removed creatures off the map. Choose **Preview placement** to prepare a new group of creatures during play.
+
+Use the existing token controls to reveal individual creatures and **Add to Initiative** when they enter the fight. Later group edits affect future placements. In another campaign you GM with the same system, you can use the group if its sources are available there. Campaign NPC templates remain local. Use **Copy to this campaign** and replace unavailable members to adapt a group. For wandering encounters, enter group names as **Random tables** results. Roll digitally or enter physical dice, then choose **Find encounter from result**. A unique matching name selects the group for review.
+
+### Prepare treasure and divide a find
+
+Open **Treasure parcels** in Campaign Info. Name the find, enter coins, and add equipment, valuables or magic items with their quantities and descriptions. You can link the parcel to a keyed room and an encounter. To use a treasure table, open **Random tables** in the parcel editor, roll or enter physical dice, then choose **Add result to parcel**. Review the item and save. Only campaign GMs can open the parcel list.
+
+To keep the ledger when moving campaigns, select **Include treasure award history** in the campaign export. Anyone holding the file can read recipient names and their awards. The import preview counts the receipts. In the restored campaign, open **Treasure parcels → Recent awards** to see the latest twenty, including awards for deleted parcels. All exported receipts protect against duplicate requests. The ledger records what was handed out. Moving a player’s sheet, coins or inventory requires its own recovery step.
+
+Select sheet recipients to set the initial paper party size. For a mixed party, enter the number at the table, then choose **Review party shares**. The manual count stays in place as you select sheets. Choose **Use selected sheet count** to follow the selection again. The worksheet divides each denomination evenly and lists the remainder for the GM. For Shadowdark, the GM chooses the treasure quality or enters an XP override. Each PC receives the full XP for the find. Valuation uses 10 sp or 100 cp to 1 gp (Shadowdark RPG, pp. 34 and 117). Record the chosen awards on paper or on the sheets. You can reopen the saved parcel for a later session.
+
+For a digital Shadowdark party, open **Award to character sheets**. The preview lists each sheet’s coins, items and XP, along with unassigned coins and items. Select the participants, choose who carries any leftover coins, and assign each item stack or leave it in the parcel. Each NPC or PC must have an eligible character sheet owned by a current GM or player in this campaign. **Preview sheet updates** lists exactly what each character receives. **Apply reviewed awards** updates the selected sheets together. If a sheet or the parcel changed since review, preview again. **Recent awards** shows recorded distributions after reopening.
+
+For gear with defined behavior, choose **Equipment definition** while editing the parcel. An awarded item keeps its source and receives a new inventory identity. Custom items keep their name, quantity and item description. Item descriptions travel with the item to its recipient. For a magic item, enter its visible appearance as the item name and description. Record its hidden powers under **GM-only magical properties**. Reopen **Edit parcel** to consult them. Each awarded copy gets a separate inventory row. The receipt shows the total awarded. The paper worksheet party size is independent of the characters selected for sheet awards. Character-sheet awards add XP without advancing levels automatically.
+
+For identification, charges, consumables and transfers, see [awarded magic items in Shadowdark](SHADOWDARK.md#identify-use-or-give-away-an-awarded-magic-item).
+
+
+### Keep creature stat blocks open on the map
+
+Right-click or long-press a creature with a stat block and choose **Inspect stat block**. The reference stays open while you work with other tokens. Close one of the four open references to make room for another.
+
+Hold Command (Mac) or Ctrl while pointing to an NPC with a stat block to inspect it. Select the NPC and choose **Pin stat block** to keep the reference open while moving around that map. Touch users can tap to select. With keyboard focus on the map, select the next token with the period key or the previous one with the comma key and use the pin control. You can keep four creature references open at once. **Roll dice** uses the existing creature roll picker. **Edit creature** opens its normal editor for HP, conditions and other changes.
+
+The reference follows the map token as it changes. Switching maps or entering the player preview closes the references. Players use their usual token details and the GM’s visibility decisions.
+
+In **Encounter groups**, expand a member to review its current library record and available artwork. Use **Choose square on map** to set the formation anchor by tapping the map, or enter X and Y. **Preview placement** checks the proposed formation before any creatures enter play.
+
+### Show a keyed-room picture to selected people
+
+On the active map, save the room and its artwork. Choose **Review discovery to share**, edit the public title and text, and check **Include saved room picture** to see the pixels your players will receive. Select individual players or spectators, **All campaign members**, or **Paired tabletop display**. Each choice applies to both the text and the picture. Choose **Share discovery**. The players can open **Discoveries** on the map. A paired display shows only discoveries explicitly shared with its current pairing.
+
+Review and share again to replace the audience. **Retract discovery** removes it from live views. A player who leaves and rejoins needs a fresh individual selection. Switching maps hides the discovery. Changing the original image requires another image review before its new pixels can be shown. Players who have already seen or saved a picture keep that copy.
+
+Use a single-frame PNG, JPEG, WebP or GIF up to 150 KB. The shared preview fits within 1,024 pixels on each side. The library original keeps its original scope and resolution. Documents and handouts retain their own campaign-wide sharing rules. A private keyed-room campaign export carries the linked image, the reviewed words and the reviewed picture fingerprint. The receiving GM reviews the current artwork and chooses the new audience.
+
+
+### Remembering travelled paths
+
+In **Edit Map**, enable lighting and **Remember Explored Areas**, then choose **Remember travelled paths**. This switches the map to protected artwork delivery. Each player remembers the terrain seen along their controlled piece’s completed route. The paired display remembers routes walked by visible party pieces on its displayed plane. Grey terrain shows where the group or player has been. Creatures, doors and their actions still depend on current sight.
+
+An interrupted drag leaves no trail. A GM position edit or a move that bypasses a wall remembers only the destination. Very long routes use spaced observations and can leave unexplored gaps. To forget a route, reset explored areas or turn off path memory. Changing map dimensions or its background clears the stored masks. Other maps keep their existing destination-based behavior.
+
+### Play the mix on the tabletop display
+
+On the paired screen, choose **Play room audio**. The display plays the current music, ambient layers, soundboard effects and map sounds heard by the visible public party. Changing the active soundscape updates the room mix. A new pairing starts quiet. The same tab remembers room playback across a reload. If the browser asks for interaction, click the display to enable playback.
+
+Use the device mute on nearby GM and player browsers to avoid hearing the same mix twice. Remote players keep their individual sound. On the display, **Mute this display** keeps its playback clock running. **Stop room audio** disconnects its audio player. If the browser offers **Choose speaker** under **Speaker output**, choose the tabletop speakers there. Otherwise use the computer’s system sound settings.
+
+To check the physical setup, start a familiar quiet loop, verify the sound comes from the intended speakers, then trigger a single short effect. Walk a public character into and out of a sound zone. Ask a remote participant to confirm they can still hear their own mix. Speaker routing, audible latency and level balance need this check on the actual equipment.
+
+### Size the tabletop map for miniatures
+
+Open the paired view on the physical display and enter fullscreen. Open **Map scale → Calibrate display**. Give this display a recognizable name. Measure the horizontal guide from outside edge to outside edge with a ruler, then enter that length in millimetres. Alternatively select **Visible map width** and enter the measured width of the picture area. Exclude the frame around the screen.
+
+Set **Map square (mm)** to **25.4** for a one-inch base, or enter your preferred size. Save the calibration and use a ruler to check four squares in a row. For a one-inch grid they should span 101.6 mm. A one-square token base offers the same reference on artwork without printed lines.
+
+The calibrated view follows the GM’s camera center or the party while keeping square size fixed. Choose **Fit to screen** to return to normal camera zoom. The browser saves named profiles on this device. Select the matching profile when moving the window to another physical display. Browser zoom and operating-system scaling use the reported pixel ratio. Remeasure after changing TV picture size, overscan, resolution or display hardware. Use **Recalibrate display** to update a profile or give a different screen its own name.
+
+In the 0.2 candidate the Atmosphere panel opens with music and volume. Map sounds, soundboard cues, saved soundscapes and visual effects have expandable sections. On the paired display, open **Overlays** to choose lights, names and conditions, or initiative.

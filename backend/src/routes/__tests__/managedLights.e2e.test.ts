@@ -236,4 +236,36 @@ describe('portable lights and durable clocks', () => {
       remainingMs: 59_000, shared: true,
     });
   });
+  it('remaps shared round fuel once and keeps paused, spent and doused budgets in rounds', async () => {
+    const id = randomUUID();
+    const clock = { id, remainingMs: 0, shared: true, remainingRounds: 9, roundPaused: true };
+    const fuel = { durationMs, remainingMs: 0, durationRounds: 10, remainingRounds: 0, reusable: true, clock };
+    const unit = (tokenId: string, budget: object) => ({
+      light: { ...legacy, id: randomUUID() }, name: 'Workshop light', tokenId, plane: 'token', fuel: budget,
+    });
+    const first = unit(torchBearer, fuel);
+    const second = unit(otherToken, fuel);
+    const doused = unit(torchBearer, { ...fuel, clock: undefined, remainingRounds: 4 });
+    const spent = unit(torchBearer, { ...fuel, clock: { ...clock, id: randomUUID(), remainingRounds: 0, roundPaused: false } });
+    const inconsistent = unit(torchBearer, { ...fuel, clock: { ...clock, remainingRounds: 8 } });
+    const map = await read();
+    const holders = new Map([[torchBearer, otherToken], [otherToken, torchBearer]]);
+    const file = { version: 1, sources: [], roundSources: [first, second, doused, spent, inconsistent,
+      unit(torchBearer, { ...fuel, remainingMs: 5 }), unit(torchBearer, { ...fuel, remainingRounds: 11 }), unit(randomUUID(), fuel)] };
+    const clocks: ImportedLightClocks = new Map();
+    const report = jest.fn();
+    expect(importManagedLights(file, map, holders, clocks, 20, report)).toEqual([]);
+    const sources = importManagedLights(file, map, holders, clocks, 20, report, true);
+    expect(sources).toHaveLength(4);
+    expect(report).toHaveBeenLastCalledWith(expect.stringContaining('4 managed light'));
+    const shared = clocks.get(id);
+    expect(clocks.size).toBe(2);
+    expect(shared).toMatchObject({ remainingRounds: 9, roundPaused: true, remainingMs: 0 });
+    expect(shared?.id).not.toBe(id);
+    expect(sources.slice(0, 2).map(s => s.management.fuel?.clockId)).toEqual([shared?.id, shared?.id]);
+    expect(sources[0].management.tokenId).toBe(otherToken);
+    expect(sources[2].management.fuel).toMatchObject({ clockId: null, remainingRounds: 4, remainingMs: 0 });
+    expect([...clocks.values()]).toContainEqual(expect.objectContaining({ remainingRounds: 0, roundPaused: false }));
+  });
+
 });

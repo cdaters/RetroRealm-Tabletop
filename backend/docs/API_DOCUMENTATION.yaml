@@ -2521,6 +2521,7 @@ paths:
                                 globalIllumination: { type: boolean }
                                 wallsBlockMovement: { type: boolean, default: false }
                                 doorReachFeet: { type: integer, nullable: true, minimum: 0, maximum: 100 }
+                                explorePaths: { type: boolean, description: "Remember server-accepted routes in protected terrain. Defaults to false." }
                                 explorationEnabled: { type: boolean }
                                 createdAt: { type: string, format: date-time }
                                 updatedAt: { type: string, format: date-time }
@@ -2755,6 +2756,50 @@ paths:
         "400": {description: "Invalid camera"}
         "409": {description: "The display or current map changed"}
 
+  /api/campaigns/{campaignId}/maps/{id}/artwork/{layer}:
+    get:
+      summary: Read the current ordinary map's authorized picture layer
+      description: Requires current membership, the current map, access to the layer and the matching picture version. A protected scene never serves its original through this route.
+      parameters:
+        - {in: path, name: campaignId, required: true, schema: {type: string}}
+        - {in: path, name: id, required: true, schema: {type: string}}
+        - {in: path, name: layer, required: true, schema: {type: string, enum: [imageUrl, baseLayerUrl, spiritLayerUrl]}}
+        - {in: query, name: v, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Current ordinary map image}
+        '404': {description: Picture unavailable}
+        '409': {description: Scene changed during authorization}
+
+  /api/campaigns/{campaignId}/maps/{id}/player-preview:
+    get:
+      summary: Preview the current presented scene through a player, token or the party
+      description: GM only. Returns the permitted terrain, token and door projection from the live lighting decision.
+      parameters:
+        - {in: path, name: campaignId, required: true, schema: {type: string}}
+        - {in: path, name: id, required: true, schema: {type: string}}
+        - {in: query, name: kind, required: true, schema: {type: string, enum: [player, token, party]}}
+        - {in: query, name: viewer, schema: {type: string}}
+        - {in: query, name: terrain, schema: {type: string}}
+      responses:
+        '200': {description: Live view for the selected perspective}
+        '409': {description: The live presentation changed}
+  /api/campaigns/{campaignId}/maps/{id}/terrain:
+    get:
+      summary: Read the controlled player's clipped terrain on the current protected map
+      operationId: getPlayerTerrain
+      security: [{cookieAuth: []}]
+      parameters:
+        - {in: path, name: campaignId, required: true, schema: {type: string, format: uuid}}
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Current terrain, rechecked for this seat
+          content:
+            image/png:
+              schema: {type: string, format: binary}
+        '403': {description: No eligible seat}
+        '404': {description: Map unavailable}
+        '409': {description: Scene changed during rendering}
   /api/campaigns/{campaignId}/tabletop/view:
     parameters:
       - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
@@ -2768,6 +2813,232 @@ paths:
         "200": {description: "Filtered scene, camera and server time"}
         "401": {description: "Missing, invalid or revoked display credential"}
         "409": {description: "Scene changed during rendering"}
+
+  /api/campaigns/{campaignId}/random-tables:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Campaigns]
+      summary: Read the private random-table library as the campaign GM
+      responses:
+        "200": {description: "Revision and version 1 document"}
+        "403": {description: "Campaign GM access required"}
+    put:
+      tags: [Campaigns]
+      summary: Save the version 1 library if its revision still matches
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, document]
+              properties:
+                revision: {type: integer, minimum: 0}
+                document:
+                  type: object
+                  properties:
+                    version: {type: integer, enum: [1]}
+                    tables: {type: array, items: {type: object}}
+      responses:
+        "200": {description: "Saved library with new revision"}
+        "400": {description: "Invalid table document"}
+        "403": {description: "Campaign GM access required"}
+        "409": {description: "Library changed since it was read"}
+
+  /api/campaigns/{campaignId}/random-tables/roll:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [Campaigns]
+      summary: Resolve a table and nested outcomes without sharing them
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, tableId]
+              properties:
+                revision: {type: integer, minimum: 0}
+                tableId: {type: string}
+                faces: {type: array, description: "Omit for digital dice. Provide one face array per physical roll.", items: {type: array, items: {type: integer}}}
+      responses:
+        "200": {description: "Resolved steps and any pending physical roll"}
+        "400": {description: "Invalid table or dice"}
+        "403": {description: "Campaign GM access required"}
+        "409": {description: "Library changed since it was read"}
+
+  /api/campaigns/{campaignId}/solo-workspace:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Campaigns]
+      summary: Read Shadowdark solo workspace settings as the campaign GM
+      responses:
+        "200": {description: "Workspace enabled state"}
+        "403": {description: "Campaign GM access required"}
+        "404": {description: "Campaign does not use Shadowdark"}
+    put:
+      tags: [Campaigns]
+      summary: Enable or disable the SoloDark tools
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [enabled], properties: {enabled: {type: boolean}}}
+      responses:
+        "200": {description: "Saved workspace setting"}
+        "400": {description: "Invalid enabled state"}
+        "403": {description: "Campaign GM access required"}
+        "404": {description: "Campaign does not use Shadowdark"}
+
+  /api/campaigns/{campaignId}/solo-workspace/round-lights:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Campaigns]
+      summary: Read the campaign's round fuel policy, completed round count and interrupted encounter
+      responses:
+        "200": {description: "Round state with enabled, round, combat and recovery fields"}
+        "403": {description: "Campaign GM access required"}
+        "409": {description: "SoloDark workspace unavailable"}
+    put:
+      tags: [Campaigns]
+      summary: Choose whether newly deployed fuel uses ten completed rounds
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [enabled], properties: {enabled: {type: boolean}}}
+      responses:
+        "200": {description: "Saved round state"}
+        "403": {description: "Campaign GM access required"}
+        "409": {description: "Round policy cannot be changed while fueled sources or an encounter exist"}
+
+  /api/campaigns/{campaignId}/solo-workspace/round-lights/advance:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [Campaigns]
+      summary: Complete one exploration round and spend fuel atomically
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [expectedRound], properties: {expectedRound: {type: integer, minimum: 0}}}
+      responses:
+        "200": {description: "Committed round state"}
+        "403": {description: "Campaign GM access required"}
+        "409": {description: "Stale round, combat in progress, or round fuel disabled"}
+
+  /api/campaigns/{campaignId}/solo-workspace/round-lights/recover:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [Campaigns]
+      summary: End an interrupted encounter and preserve its committed fuel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [encounter], properties: {encounter: {type: string, format: uuid}}}
+      responses:
+        "200": {description: "Recovered round state"}
+        "403": {description: "Campaign GM access required"}
+        "409": {description: "Encounter is active or has changed"}
+
+  /api/campaigns/{campaignId}/solo-workspace/luck:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Campaigns]
+      summary: Read the GM's solo party, luck balance and private audit history
+      responses:
+        "200": {description: "Party, current luck, and recent audited actions"}
+        "403": {description: "Campaign GM access required"}
+        "409": {description: "SoloDark workspace unavailable"}
+    post:
+      tags: [Campaigns]
+      summary: Set up a solo party, adjust luck, or record an eligible gameplay roll or reroll
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [commandId, revision, action]
+              properties:
+                commandId: {type: string, format: uuid}
+                revision: {type: integer, minimum: 0}
+                action: {type: string, enum: [party, adjust, roll, reroll]}
+                party: {type: array, items: {type: string, format: uuid}}
+                enabled: {type: boolean}
+                newCharacters: {type: array, items: {type: string, format: uuid}}
+                delta: {type: integer}
+                reason: {type: string}
+                characterId: {type: string, format: uuid}
+                label: {type: string}
+                expression: {type: string}
+                faces: {type: array, items: {type: integer}}
+                rollId: {type: string, format: uuid}
+      responses:
+        "200": {description: "Updated private state"}
+        "400": {description: "Invalid luck command"}
+        "403": {description: "Campaign GM access required"}
+        "409": {description: "Stale or unavailable party, luck, or gameplay roll"}
+
+  /api/campaigns/{campaignId}/solo-workspace/game-time:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Campaigns]
+      summary: Read the SoloDark campaign's optional exploration time
+      responses:
+        "200": {description: "Game minute or null before tracking starts"}
+        "403": {description: "Campaign GM access required"}
+        "409": {description: "SoloDark workspace unavailable"}
+    put:
+      tags: [Campaigns]
+      summary: Store an updated game minute if it matches the expected current state
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedMinute, minute]
+              properties:
+                expectedMinute: {type: [integer, "null"], minimum: 0}
+                minute: {type: integer, minimum: 0}
+      responses:
+        "200": {description: "Saved game minute"}
+        "400": {description: "Invalid game minute"}
+        "403": {description: "Campaign GM access required"}
+        "409": {description: "Game time changed or SoloDark workspace unavailable"}
+
+  /api/campaigns/{campaignId}/solo-workspace/oracle:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [Campaigns]
+      summary: Resolve a private SoloDark Oracle question
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question, odds]
+              properties:
+                question: {type: string, minLength: 1, maxLength: 500}
+                odds: {type: string, enum: [unlikely, even, likely]}
+                faces: {type: array, minItems: 1, maxItems: 2, items: {type: integer, minimum: 1, maximum: 20}}
+      responses:
+        "200": {description: "Dice, kept face, answer, turnabout and extreme outcome"}
+        "400": {description: "Invalid question or dice"}
+        "403": {description: "Campaign GM access required"}
+        "409": {description: "Workspace is disabled"}
 
   /api/campaigns/{campaignId}/character-handoffs:
     parameters:
@@ -7230,11 +7501,9 @@ paths:
         `application/pdf`, for a map stored as a PDF before PDFs were refused
         as maps; anything else as
         `application/octet-stream`) and `X-Content-Type-Options: nosniff`.
-        It is cached as `private, max-age=31536000, immutable` with the ETag
-        `"<asset id>"`; send that in `If-None-Match` for a 304. A picture
-        drawn in CozyVTT (tagged `cozyvtt-drawn-map`) is written over in place
-        by `PUT /api/assets/{id}/picture`, so it is served
-        `private, no-cache` instead, with the ETag
+        Map pictures and thumbnails revalidate authorization before each reuse.
+        This includes an uploaded picture whose campaign has since enabled personal lighting.
+        They are served with `Cache-Control: private, no-cache` and the ETag
         `"<asset id>-<size in bytes>-<modified time in ms>"`, which changes
         with the file. A query after the id, such as a map's `?v=<n>`, is
         ignored.
@@ -7587,6 +7856,7 @@ paths:
                         globalIllumination: { type: boolean }
                         wallsBlockMovement: { type: boolean, default: false }
                         doorReachFeet: { type: integer, nullable: true, minimum: 0, maximum: 100 }
+                        explorePaths: { type: boolean, description: "Remember server-accepted routes in protected terrain. Defaults to false." }
                         explorationEnabled: { type: boolean }
                         spiritLayerUrl:
                           type: string
@@ -7899,6 +8169,7 @@ paths:
                   description: With dynamic lighting on, everything in a token's line of sight counts as lit. Off, a player sees only what their tokens' sight radius reaches or a light source lights. Maps from before 1.5.0 have it on; new maps start with it off.
                 wallsBlockMovement: { type: boolean, default: false }
                 doorReachFeet: { type: integer, nullable: true, minimum: 0, maximum: 100 }
+                explorePaths: { type: boolean, description: "Remember server-accepted routes in protected terrain. Defaults to false." }
                 explorationEnabled:
                   type: boolean
                   description: Remember the areas each player has seen on this map and grey them in when out of sight. Maps from before 1.5.0 have it on; new maps start with it off.
@@ -8204,6 +8475,9 @@ paths:
                   maxLength: 500
                   nullable: true
                   description: GM only.
+                commandRevision:
+                  type: string
+                  description: Required for a player moving a token on a protected scene. Read it from the player's current map at pickup.
                 position:
                   type: object
                   required: [x, y]
@@ -8458,6 +8732,57 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /api/campaigns/{campaignId}/maps/{id}/keyed-locations:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Maps]
+      summary: Read private keyed locations as a campaign GM
+      responses:
+        "200": {description: "Private location details and current published snapshots"}
+        "403": {description: "Campaign GM access required"}
+        "404": {description: "Map unavailable"}
+    post:
+      tags: [Maps]
+      summary: Save a keyed location or explicitly share, retract, or delete it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, revision, action]
+              properties:
+                id: {type: string, format: uuid}
+                revision: {type: [integer, "null"], minimum: 0}
+                action: {type: string, enum: [save, share, retract, delete]}
+                room: {type: object}
+                discovery:
+                  type: object
+                  required: [title, text]
+                  properties:
+                    title: {type: string}
+                    text: {type: string}
+      responses:
+        "200": {description: "Saved private location or deletion confirmation"}
+        "400": {description: "Invalid details, bounds, related location or asset"}
+        "403": {description: "Campaign GM access required"}
+        "404": {description: "Map unavailable"}
+        "409": {description: "Stale revision or duplicate location number"}
+
+  /api/campaigns/{campaignId}/maps/{id}/location-discoveries:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Maps]
+      summary: Read disclosed location titles and text on the map currently shown
+      responses:
+        "200": {description: "Published discovery text without coordinates or private room data"}
+        "403": {description: "Campaign membership required"}
+        "404": {description: "Map unavailable"}
 
   /api/campaigns/{campaignId}/maps/{id}/walls:
     parameters:
@@ -10499,7 +10824,7 @@ paths:
             Audio files are included only for exactly `true`: the AUDIO assets
             the campaign's atmosphere names, each period's `audio` and
             `vibeSettings.atmosphereAudio.assetId`, under the same read rule as
-            every other asset. An import points those settings at its copies.
+            every other asset. Reviewed ambient layers, map sounds, cues and saved mixes also carry their referenced recordings. Imported playback starts silent.
           schema:
             type: boolean
             default: false
@@ -13290,8 +13615,373 @@ paths:
                 error: Service Unavailable
                 message: The instance is being restored from a backup. Try again in a minute; everyone signs in again once it has finished.
 
+  /api/campaigns/{campaignId}/ambience:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Read the campaign mixer state and server time for this member"
+      responses:
+        "200": {description: "Read the campaign mixer state and server time for this member"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/ambience/{slot}/media/{grant}:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+      - {name: slot, in: path, required: true, schema: {type: integer}}
+      - {name: grant, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Stream an authorized recording for this mixer slot"
+      responses:
+        "200": {description: "Authorized recording"}
+        "206": {description: Authorized byte range}
+        "416": {description: Unsatisfiable byte range}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/campaigns/{campaignId}/dropped-magic-items:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "List physical magic items placed on campaign maps"
+      responses:
+        "200": {description: "List physical magic items placed on campaign maps"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/hearing:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Read the map sounds audible from the member's authorized listening positions"
+      responses:
+        "200": {description: "Read the map sounds audible from the member's authorized listening positions"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/hearing/media/{grant}:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+      - {name: grant, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Stream an authorized audible recording"
+      responses:
+        "200": {description: "Authorized recording"}
+        "206": {description: Authorized byte range}
+        "416": {description: Unsatisfiable byte range}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/campaigns/{campaignId}/magic-item-catalog:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Search magic items available to the campaign GM"
+      responses:
+        "200": {description: "Search magic items available to the campaign GM"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/magic-items/{characterId}:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+      - {name: characterId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "List physical magic items awarded to this character"
+      responses:
+        "200": {description: "List physical magic items awarded to this character"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+    post:
+      summary: "Apply a physical magic-item action to the selected character"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "204": {description: "Command accepted"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/maps/{id}/encounters:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "List encounter groups available for placement on this map"
+      responses:
+        "200": {description: "List encounter groups available for placement on this map"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+    post:
+      summary: "Prepare, preview or place an encounter group"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "200": {description: "Prepare, preview or place an encounter group"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/maps/{id}/illumination-plan:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Read the GM's regional illumination plan"
+      responses:
+        "200": {description: "Read the GM's regional illumination plan"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+    put:
+      summary: "Save or apply a versioned regional illumination plan"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "200": {description: "Save or apply a versioned regional illumination plan"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/maps/{id}/illumination-plan/party-view:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Preview the party's projected illumination at the requested revision"
+      responses:
+        "200": {description: "Preview the party's projected illumination at the requested revision"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/maps/{mapId}/sound-emitters:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+      - {name: mapId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Read prepared positional sources and environmental zones"
+      responses:
+        "200": {description: "Read prepared positional sources and environmental zones"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+    put:
+      summary: "Edit a map's spatial audio sources"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "204": {description: "Command accepted"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/maps/{mapId}/soundscapes:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+      - {name: mapId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Read saved soundscapes for this map"
+      responses:
+        "200": {description: "Read saved soundscapes for this map"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+    put:
+      summary: "Save, apply or remove a map soundscape"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "204": {description: "Command accepted"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/party-recovery:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Review imported Shadowdark sheets and ownership assignments"
+      responses:
+        "200": {description: "Review imported Shadowdark sheets and ownership assignments"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/personal-sight:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Read the authenticated campaign member's own scene"
+      responses:
+        "200": {description: "Read the authenticated campaign member's own scene"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/soundboard:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Read the member's authorized soundboard state"
+      responses:
+        "200": {description: "Read the member's authorized soundboard state"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+    put:
+      summary: "Edit or trigger a campaign soundboard cue"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "204": {description: "Command accepted"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/soundboard/media/{grant}:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+      - {name: grant, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Stream an authorized soundboard cue"
+      responses:
+        "200": {description: "Authorized recording"}
+        "206": {description: Authorized byte range}
+        "416": {description: Unsatisfiable byte range}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/campaigns/{campaignId}/tabletop/audio:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Obtain the paired display's room mix and scoped media cookie"
+      security:
+        - tabletopKey: []
+      responses:
+        "200": {description: "Obtain the paired display's room mix and scoped media cookie"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /api/campaigns/{campaignId}/tabletop/audio/media/{grant}:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+      - {name: grant, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Stream authorized room audio for the paired display"
+      security:
+        - roomAudioCookie: []
+      responses:
+        "200": {description: "Authorized recording"}
+        "206": {description: Authorized byte range}
+        "416": {description: Unsatisfiable byte range}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/campaigns/{campaignId}/treasure-parcels:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Read prepared treasure parcels and the campaign award workspace"
+      responses:
+        "200": {description: "Read prepared treasure parcels and the campaign award workspace"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+    post:
+      summary: "Prepare a treasure parcel or review and apply an award"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "200": {description: "Prepare a treasure parcel or review and apply an award"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/characters/{id}/equipped-armor:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: "Read the character's equipped armor"
+      responses:
+        "200": {description: "Read the character's equipped armor"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/ambience/sound-check:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+    post:
+      summary: "Preview the gain at the GM's selected listening position"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "200": {description: "Preview the gain at the GM's selected listening position"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/maps/{id}/keyed-locations/collection:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: "Export, review or import a selection of linked rooms"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "200": {description: "Export, review or import a selection of linked rooms"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/party-recovery/{id}:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      summary: "Resolve an imported sheet and its token controllers"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "204": {description: "Command accepted"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/random-tables/collection:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+    post:
+      summary: "Export, preview or import selected random tables and their dependencies"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "200": {description: "Export, preview or import selected random tables and their dependencies"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/ambience/{slot}:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+      - {name: slot, in: path, required: true, schema: {type: integer}}
+    put:
+      summary: "Change the selected mixer layer using its current revision"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "204": {description: "Command accepted"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/campaigns/{campaignId}/ambience/master:
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string}}
+    put:
+      summary: "Set the campaign master volume using its current revision"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "204": {description: "Command accepted"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
 components:
   securitySchemes:
+    roomAudioCookie:
+      type: apiKey
+      in: cookie
+      name: tabletopAudio
+      description: Narrow media credential obtained from the paired display room mix.
     tabletopKey:
       type: http
       scheme: bearer
@@ -14029,6 +14719,12 @@ components:
     Map:
       type: object
       properties:
+        commandRevision:
+          type: string
+          description: Current authority for a protected player door action or token move. For position updates, send the revision from pickup as commandRevision. A stale position update returns 409.
+        regionalPreview:
+          type: boolean
+          description: The GM can preview the authoritative scene for this map.
         id:
           type: string
           format: uuid
@@ -14100,6 +14796,7 @@ components:
           description: Everything in line of sight counts as lit. Maps from before 1.5.0 have it on; new maps start with it off.
         wallsBlockMovement: { type: boolean, default: false }
         doorReachFeet: { type: integer, nullable: true, minimum: 0, maximum: 100 }
+        explorePaths: { type: boolean, description: "Remember server-accepted routes in protected terrain. Defaults to false." }
         explorationEnabled:
           type: boolean
           description: Explored areas are remembered per player and greyed in when out of sight. Maps from before 1.5.0 have it on; new maps start with it off.

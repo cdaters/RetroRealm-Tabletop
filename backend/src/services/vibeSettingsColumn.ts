@@ -13,7 +13,7 @@
 import { prisma } from '../config/database';
 
 /** The parts the table's live controls own, which a period save leaves as stored. */
-const LIVE_KEYS = ['atmosphereAudio', 'atmosphereEffect'] as const;
+const LIVE_KEYS = ['atmosphereAudio', 'atmosphereEffect', 'atmosphereMaster'] as const;
 type LiveKey = (typeof LIVE_KEYS)[number];
 
 /** Set the ambient track or the weather, leaving the rest of the column as it stands. */
@@ -44,7 +44,7 @@ export async function replaceVibeSettingsKeepingLive(campaignId: string, setting
     SET "vibeSettings" = ${JSON.stringify(incoming)}::jsonb || (
           SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb)
           FROM jsonb_each(CASE WHEN jsonb_typeof("vibeSettings") = 'object' THEN "vibeSettings" ELSE '{}'::jsonb END)
-          WHERE key IN ('atmosphereAudio', 'atmosphereEffect')
+          WHERE key IN ('atmosphereAudio', 'atmosphereEffect', 'atmosphereMaster')
         ),
         "updatedAt" = NOW()
     WHERE id = ${campaignId}`;

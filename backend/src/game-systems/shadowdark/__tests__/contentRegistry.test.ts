@@ -162,3 +162,17 @@ describe('reviewed player choices', () => {
     expect(() => registry(sources, undefined, {choiceGroups:[group,group]})).toThrow(/distinct/);
   });
 });
+
+it('keeps magical identities out of character choices even for a browser-enabled source', () => {
+  const policy = { identifiedName: 'Storm buckle', maxCharges: 2, recharge: '', consumable: false, requiresEquipped: true };
+  const entry = { id: 'test:magic-item:buckle', revision: 1, appearance: 'Copper buckle', description: 'Etched copper.',
+    properties: 'Rings in a storm.', policy };
+  const pack = { schemaVersion: 1, id: 'test', version: 1, name: 'Workshop', attribution: 'Original fixture', definitions: [], magicItems: [entry] };
+  const input = { schemaVersion: 1, personal: ['test'], browserShareable: ['test'], packs: [pack] };
+  const registry = createContentRegistry(input);
+  expect(registry.browserSearch('personal', 'buckle').definitions).toEqual([]);
+  expect(registry.builderPage('personal', 0).entries).toEqual([]);
+  expect(registry.browserChoice('personal', entry.id, 1)).toBeUndefined();
+  expect(registry.gmMagicItems('unconfigured')).toEqual([]);
+  expect(() => createContentRegistry({ ...input, packs: [{ ...pack, magicItems: [entry, entry] }] })).toThrow(/distinct/);
+});

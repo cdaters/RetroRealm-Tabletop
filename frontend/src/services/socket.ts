@@ -1,3 +1,4 @@
+import type { GroupAdvance, GroupStart } from '@/types';
 import { io, Socket } from 'socket.io-client';
 import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import type { ShadowdarkStat } from '@/types/game-systems';
@@ -772,12 +773,14 @@ class SocketClient {
     this.socket?.emit('initiative.reorder', data);
   }
 
-  emitInitiativeStart() {
-    this.socket?.emit('initiative.start');
+  emitInitiativeStart(group?: GroupStart) {
+    if (group) this.socket?.emit('initiative.start', group);
+    else this.socket?.emit('initiative.start');
   }
 
-  emitInitiativeNext() {
-    this.socket?.emit('initiative.next');
+  emitInitiativeNext(group?: GroupAdvance) {
+    if (group) this.socket?.emit('initiative.next', group);
+    else this.socket?.emit('initiative.next');
   }
 
   emitInitiativeEnd() {
@@ -786,6 +789,20 @@ class SocketClient {
 
   emitInitiativeRequestState() {
     this.socket?.emit('initiative.request_state');
+  }
+
+  onLocationDiscoveries(callback: EventCallback<{ campaignId: string; mapId: string }>, rejoined: () => void) {
+    this.addListener('location-discoveries.updated', callback);
+    this.addListener('authenticated', rejoined);
+    return () => {
+      this.off('location-discoveries.updated', callback);
+      this.off('authenticated', rejoined);
+    };
+  }
+
+  onSoloRound(callback: EventCallback<{ campaignId: string; round?: number }>) {
+    this.addListener('solo.round', callback);
+    return () => this.off('solo.round', callback);
   }
 
   onInitiativeState(callback: EventCallback<CombatState>) {

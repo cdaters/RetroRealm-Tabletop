@@ -44,7 +44,7 @@ function groups(): Array<[string, string[]]> {
   ]);
 }
 
-const AT_THE_TABLE: [string, string[]] = ['At the table', ['Notes', 'Session', 'Documents', 'Shortcuts']];
+const AT_THE_TABLE: [string, string[]] = ['At the table', ['Notes', 'Session', 'Documents', 'Mute sound on this device', 'Shortcuts']];
 
 describe('More', () => {
   it('is a modal sheet at full height, named More', () => {

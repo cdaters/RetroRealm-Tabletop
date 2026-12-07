@@ -1,3 +1,9 @@
+import { getSoundscapes, changeSoundscape } from './mapSoundscapes';
+import { soundboard, editSoundboard, soundboardMedia } from './campaignSoundboard';
+import { invalidatePresentedCommands } from '../services/sceneVisibility';
+import { searchCampaignMagicItems } from '../game-systems/shadowdark/libraryHandlers';
+import { listDroppedMagicItems, listAwardedMagicItems, useAwardedMagicItem } from './awardedMagicItems';
+import { listTreasureParcels, writeTreasureParcel } from './treasureParcels';
 import { listCampaignPacks, setCampaignPacks } from '../game-systems/shadowdark/libraryHandlers';
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
@@ -5,6 +11,7 @@ import { AuthenticatedRequest, NOT_A_MEMBER_MESSAGE } from '../middleware/rbac';
 import { authenticated, campaignMember, campaignGM, adminOnly } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { canDeleteCampaign, canTransferGM, canReadMap } from '../services/permissions';
+import { artworkForSeat, sharedPicturesForSeats } from '../services/playerMapArtwork';
 import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spirit-layer';
 import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession } from '../services/sessionState';
 import { resendInitiative } from '../websocket/handlers/initiative';
@@ -55,7 +62,24 @@ import { randomUUID } from 'crypto';
 import path from 'path';
 import fsp from 'fs/promises';
 import { resendDrawings } from '../services/mapDrawings';
+import { preparedEmitters, editEmitter, hearMap, hearMedia } from './mapSoundEmitters';
+import { previewSoundPosition } from './soundCheck';
+import { getAmbientMix, serveAmbientTrack, setMusicMaster, changeAmbientLayer } from './campaignAmbience';
 const router = Router();
+router.get('/:campaignId/maps/:mapId/soundscapes', campaignGM, getSoundscapes);
+router.put('/:campaignId/maps/:mapId/soundscapes', campaignGM, changeSoundscape);
+router.get('/:campaignId/soundboard', campaignMember, soundboard);
+router.put('/:campaignId/soundboard', campaignGM, editSoundboard);
+router.get('/:campaignId/soundboard/media/:grant', campaignMember, soundboardMedia);
+router.get('/:campaignId/maps/:mapId/sound-emitters', campaignGM, preparedEmitters);
+router.put('/:campaignId/maps/:mapId/sound-emitters', campaignGM, editEmitter);
+router.get('/:campaignId/hearing', campaignMember, hearMap);
+router.get('/:campaignId/hearing/media/:grant', campaignMember, hearMedia);
+router.post('/:campaignId/ambience/sound-check', campaignGM, previewSoundPosition);
+router.get('/:campaignId/ambience', campaignMember, getAmbientMix);
+router.get('/:campaignId/ambience/:slot/media/:grant', campaignMember, serveAmbientTrack);
+router.put('/:campaignId/ambience/master', campaignGM, setMusicMaster);
+router.put('/:campaignId/ambience/:slot', campaignGM, changeAmbientLayer);
 
 router.get('/:campaignId/shadowdark-sources', campaignGM, listCampaignPacks);
 router.put('/:campaignId/shadowdark-sources', campaignGM, setCampaignPacks);
@@ -314,7 +338,7 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
         // metadata fields from these arrays (map move-to-map, token ownership).
         // The fields everyone is sent of a map, and the spirit layer address,
         // blanked below for a member who may not have it.
-        maps: { select: { ...MAP_SELECT_SENT_TO_EVERYONE, spiritLayerUrl: true } },
+        maps: { select: { ...MAP_SELECT_SENT_TO_EVERYONE, protectedArtwork: true, spiritLayerUrl: true } },
         characters: {
           select: {
             id: true,
@@ -355,9 +379,9 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
     // A player is told about the map the campaign is showing and no other;
     // the rest are the GM's until they switch to them (canReadMap).
     const shown = campaignRest.maps.filter((m) => canReadMap(role, m.id, campaignRest.currentMapId));
-    const maps = spiritVisible
-      ? shown
-      : shown.map((m) => ({ ...m, spiritLayerUrl: null }));
+    const viewerId = req.session.userId!;
+    const shared = await sharedPicturesForSeats(shown, role === 'GM' ? [] : [viewerId]);
+    const maps = shown.map(m => artworkForSeat(spiritVisible ? m : { ...m, spiritLayerUrl: null }, role, undefined, shared.get(viewerId)));
     // A character is the campaign's while its owner is a member. One a
     // removal left naming the campaign (removals now take it out) is not.
     const memberIds = new Set(campaignRest.memberships.map((m) => m.userId));
@@ -1143,6 +1167,7 @@ router.put('/:campaignId/members/:userId/role', campaignGM, async (req: Authenti
           user: { select: MEMBER_USER_SELECT },
         },
       });
+      if (role !== membership.role) await invalidatePresentedCommands(tx, campaignId);
       return { ok: true, updated } as const;
     });
     if (!outcome.ok) {
@@ -1264,6 +1289,7 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
         where: { userId_campaignId: { userId: incomingId, campaignId } },
         data: { role: 'GM' },
       });
+      await invalidatePresentedCommands(tx, campaignId);
       return { ok: true, steppedDown: sitting.map((m) => m.userId) } as const;
     });
     if (!transfer.ok) {
@@ -2214,9 +2240,11 @@ router.get('/:campaignId/export', campaignGM, downloadOnly, oneCampaignArchiveAt
       prepared = await prepareCampaignExport(
         campaignId,
         { userId: req.session.userId!, isAdmin: req.session.platformRole === 'ADMIN' },
-        { includeAudio, includeTokens }
+        { includeAudio, includeTokens, includeDroppedLights: req.query.includeDroppedLights === 'true',
+          includePrivateRooms: req.query.includePrivateRooms === 'true', includeParty: req.query.includeParty === 'true', includeAwardHistory: req.query.includeAwardHistory === 'true', includeEncounters: req.query.includeEncounters === 'true' }
       );
     } catch (error: unknown) {
+      if (error instanceof ArchiveRefusedError) return res.status(422).json({ error: 'Campaign archive unavailable', message: error.message });
       if (error instanceof ExportTooLargeError) {
         return res.status(422).json({ error: 'Export Too Large', message: error.message });
       }
@@ -2364,5 +2392,13 @@ router.post('/import', authenticated, oneCampaignArchiveAtATime, campaignImportL
     }
   });
 });
+
+router.get('/:campaignId/dropped-magic-items', campaignGM, listDroppedMagicItems);
+router.get('/:campaignId/magic-item-catalog', campaignGM, searchCampaignMagicItems);
+router.get('/:campaignId/magic-items/:characterId', campaignGM, listAwardedMagicItems);
+router.post('/:campaignId/magic-items/:characterId', campaignGM, useAwardedMagicItem);
+
+router.get('/:campaignId/treasure-parcels', campaignGM, listTreasureParcels);
+router.post('/:campaignId/treasure-parcels', campaignGM, writeTreasureParcel);
 
 export default router;

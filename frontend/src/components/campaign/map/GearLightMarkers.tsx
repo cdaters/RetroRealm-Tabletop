@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Flame, Lamp, LampDesk } from 'lucide-react';
+import { socketClient } from '@/services/socket';
 import api from '@/services/api';
 import type { Token } from '@/types';
 import { tokenCentre } from '@/utils/tokenCentre';
@@ -29,6 +30,10 @@ export function GearLightMarkers({ actorId, campaign, map, token, height, gridSi
     queryFn: () => api.getGearLights(campaign, map, token.id),
     refetchInterval: 10000, retry: false,
   });
+  const refetch = query.refetch;
+  useEffect(() => socketClient.onSoloRound(update => {
+    if (update.campaignId === campaign && update.round !== undefined) void refetch();
+  }), [campaign, refetch]);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const data = query.data;
@@ -45,7 +50,7 @@ export function GearLightMarkers({ actorId, campaign, map, token, height, gridSi
   const center = tokenCentre(token, gridSize, height);
   let carried = 0;
   const groundStacks = new Map<string, number>();
-  return <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-label="Equipment lights on the map">
+  return <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-label="Carried Light on the map">
     {query.data.sources.map(source => {
       const pos = source.held ? center : source.position;
       if (!pos || (!source.held && source.position?.plane !== token.layer)) return null;
@@ -63,9 +68,9 @@ export function GearLightMarkers({ actorId, campaign, map, token, height, gridSi
         width: size, height: size,
       };
       const elapsed = Math.max(0, now - query.dataUpdatedAt);
-      const ms = source.deadline == null ? source.remainingMs : source.deadline - query.data!.serverTime - elapsed;
-      const burning = source.lit && ms > 0;
-      const state = ms <= 0 ? 'spent' : !burning ? 'out' : source.enabled ? 'burning' : 'covered';
+      const remaining = source.remainingRounds ?? (source.deadline == null ? source.remainingMs : source.deadline - query.data!.serverTime - elapsed);
+      const burning = source.lit && remaining > 0;
+      const state = remaining <= 0 ? 'spent' : !burning ? 'out' : source.enabled ? 'burning' : 'covered';
       const label = `${source.name}, ${state}, ${source.held ? 'carried' : 'on the ground'}`;
       const Icon = source.kind === 'torch' ? Flame : burning && !source.enabled ? LampDesk : Lamp;
       const chip = 'absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-ink/50 bg-paper shadow-sm ' +

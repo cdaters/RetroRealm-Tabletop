@@ -1,3 +1,12 @@
+import type { EmitterEdit, HeardVoice, PreparedEmitter } from '@/types/ambientVoice';
+import type { TableCollectionMetadata, TableCollectionFile, TableCollectionPreview } from '@/types/randomTables';
+import type { MagicItemSource, AwardedMagicItem, MagicAction, AwardPlan, AwardReview, ParcelDraft, TreasureWorkspace, TreasureReview } from '@/types/treasure';
+import type { EncounterGroup, EncounterPreview, EncounterRecipe, GridPoint } from '@/types/encounters';
+import type { LocationDiscovery, MapLocation, MapLocationCommand, RoomCollectionFile, RoomCollectionReview } from '@/types/mapLocations';
+import type { SoloLuckCommand, SoloLuckState } from '@/types/soloLuck';
+import type { OracleOdds, OracleResult } from '@/types/soloOracle';
+import type { RandomTableLibrary, RandomTableRoll } from '@/types/randomTables';
+import type { SoloRoundState } from '@/types/soloRounds';
 import type { GearLightCommand, GearLightView } from '@/types/gearLights';
 import type { PackSummary, LibraryListing, CampaignSources } from '@/types/shadowdark-library';
 import type { ShadowdarkContentCategory, ShadowdarkContentResults, ShadowdarkContentSnapshot } from '@/types/game-systems/shadowdark';
@@ -105,7 +114,67 @@ export interface RestoreReply {
   safetyBackup: string;
 }
 
+export interface PartyReviewEntry {
+  id: string; name: string; ownerSlot: number; tokens: number; items: number; magic: number; lights: number; controllerSlots: number[];
+}
+export interface PartyReview { entries: PartyReviewEntry[]; characters: { id: string; name: string; userId: string }[] }
+export type PartyDecision = { action: 'exclude' } |
+  ({ action: 'create'; ownerId: string } | { action: 'link'; characterId: string }) & { controllers: { slot: number; playerId: string | null }[] };
+
+import type { AmbientAction, AmbientSnapshot } from '@/types/ambientVoice';
+
+import type { CueCommand, SoundboardSnapshot } from '@/types/soundboard';
+
+import type { SavedSoundscape, SceneCommand } from '@/types/soundscape';
+
 class ApiClient {
+  async soundscapes(campaignId:string,mapId:string):Promise<{soundscapes:SavedSoundscape[]}> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/maps/${mapId}/soundscapes`)).data;
+  }
+  async changeSoundscape(campaignId:string,mapId:string,command:SceneCommand):Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/maps/${mapId}/soundscapes`,command);
+  }
+
+  async soundboard(campaignId: string): Promise<SoundboardSnapshot> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/soundboard`)).data;
+  }
+
+  async editSoundboard(campaignId: string, command: CueCommand): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/soundboard`, command);
+  }
+
+  async mapEmitters(campaignId: string, mapId: string): Promise<{ sources: PreparedEmitter[] }> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/maps/${mapId}/sound-emitters`)).data;
+  }
+
+  async editEmitter(campaignId: string, mapId: string, edit: EmitterEdit): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/maps/${mapId}/sound-emitters`, edit);
+  }
+
+  async mapHearing(campaignId: string): Promise<{ voices: HeardVoice[]; serverTime: number }> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/hearing`)).data;
+  }
+
+  async checkSoundPosition(campaignId: string, position: import('@/types/ambientVoice').SoundCheck): Promise<{ gain: number }> {
+    return (await this.client.post(`/api/campaigns/${campaignId}/ambience/sound-check`, position)).data;
+  }
+
+  async ambientMix(campaignId: string): Promise<AmbientSnapshot> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/ambience`)).data;
+  }
+  async setAtmosphereMaster(campaignId: string, volume: number, revision: string | null): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/ambience/master`, { volume, revision });
+  }
+  async changeAmbientVoice(campaignId: string, slot: number, revision: string | null, command: AmbientAction): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/ambience/${slot}`, { ...command, revision });
+  }
+
+  async getPartyRecovery(campaignId: string): Promise<PartyReview> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/party-recovery`)).data;
+  }
+  async resolveParty(campaignId: string, id: string, decision: PartyDecision): Promise<void> {
+    await this.client.post(`/api/campaigns/${campaignId}/party-recovery/${id}`, decision);
+  }
   private client: AxiosInstance;
 
   constructor() {
@@ -119,6 +188,176 @@ class ApiClient {
     });
 
     this.setupInterceptors();
+  }
+
+  async exportTableCollection(campaignId: string, selected: string[], metadata: TableCollectionMetadata, key?: string): Promise<TableCollectionFile> {
+    const res = await this.client.post(`/api/campaigns/${campaignId}/random-tables/collection`, { action: 'export', selected, metadata, key });
+    return res.data.file;
+  }
+
+  async previewTableCollection(campaignId: string, file: unknown, selected?: string[],
+    review?: { revision: number; decisions: { id: string; use: 'local' | 'incoming' }[] }): Promise<TableCollectionPreview> {
+    const res = await this.client.post(`/api/campaigns/${campaignId}/random-tables/collection`, { action: 'preview', file, selected, review });
+    return res.data;
+  }
+
+  async randomTables(campaignId: string): Promise<RandomTableLibrary> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/random-tables`)).data;
+  }
+
+  async saveRandomTables(campaignId: string, library: RandomTableLibrary): Promise<RandomTableLibrary> {
+    return (await this.client.put(`/api/campaigns/${campaignId}/random-tables`, library)).data;
+  }
+
+  async rollRandomTable(campaignId: string, revision: number, tableId: string, faces?: number[][]): Promise<RandomTableRoll> {
+    return (await this.client.post(`/api/campaigns/${campaignId}/random-tables/roll`, { revision, tableId, faces })).data;
+  }
+
+  async soloWorkspace(campaignId: string): Promise<{ enabled: boolean }> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/solo-workspace`)).data;
+  }
+
+  async setSoloWorkspace(campaignId: string, enabled: boolean): Promise<{ enabled: boolean }> {
+    return (await this.client.put(`/api/campaigns/${campaignId}/solo-workspace`, { enabled })).data;
+  }
+
+  async treasureParcels(campaignId: string): Promise<TreasureWorkspace> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/treasure-parcels`)).data;
+  }
+
+  async saveTreasureParcel(campaignId: string, id: string, revision: number | null, parcel: ParcelDraft) {
+    return this.client.post(`/api/campaigns/${campaignId}/treasure-parcels`, { action: 'save', id, revision, parcel });
+  }
+
+  async searchMagicItems(campaignId: string, q: string): Promise<{ items: MagicItemSource[]; more: boolean }> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/magic-item-catalog`, { params: { q } })).data;
+  }
+
+  async awardedMagicItems(campaignId: string, characterId: string): Promise<AwardedMagicItem[]> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/magic-items/${characterId}`)).data.items;
+  }
+
+  async droppedMagicItems(campaignId: string, room: string, after?: string): Promise<{
+    items: Pick<AwardedMagicItem, 'itemId' | 'revision' | 'publicName' | 'identifiedName' | 'identified' | 'remaining'>[];
+    more: boolean;
+  }> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/dropped-magic-items`, { params: { room, after } })).data;
+  }
+
+  async useMagicItem(campaignId: string, characterId: string, itemId: string, revision: number, action: MagicAction, recipient?: string, locationId?: string) {
+    await this.client.post(`/api/campaigns/${campaignId}/magic-items/${characterId}`, { itemId, revision, action, recipient, locationId });
+  }
+
+  async treasureAward(campaignId: string, plan: AwardPlan, confirmation?: { requestId: string; digest: string }): Promise<AwardReview> {
+    return (await this.client.post(`/api/campaigns/${campaignId}/treasure-parcels`, {
+      action: confirmation ? 'award' : 'preview-award', ...plan, ...confirmation,
+    })).data;
+  }
+
+  async reviewTreasureParcel(campaignId: string, id: string, revision: number, recipients: number, xpOverride: number | null): Promise<TreasureReview> {
+    return (await this.client.post(`/api/campaigns/${campaignId}/treasure-parcels`, { action: 'review', id, revision, recipients, xpOverride })).data;
+  }
+
+  async encounterGroups(campaignId: string, mapId: string): Promise<{ groups: EncounterGroup[] }> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/maps/${mapId}/encounters`)).data;
+  }
+
+  async saveEncounter(campaignId: string, mapId: string, id: string, revision: number | null, recipe: EncounterRecipe) {
+    return this.client.post(`/api/campaigns/${campaignId}/maps/${mapId}/encounters`, { action: 'save', id, revision, recipe });
+  }
+
+  async setEncounterVisibility(campaignId: string, mapId: string, tokenIds: string[], visible: boolean) {
+    await this.client.post(`/api/campaigns/${campaignId}/maps/${mapId}/encounters`, {
+      action: 'visibility', tokenIds, visible,
+    });
+  }
+
+  async previewEncounter(campaignId: string, mapId: string, id: string, anchor: GridPoint, faces?: number[][]): Promise<EncounterPreview> {
+    return (await this.client.post(`/api/campaigns/${campaignId}/maps/${mapId}/encounters`, { action: 'preview', id, anchor, faces })).data;
+  }
+
+  async placeEncounter(campaignId: string, mapId: string, id: string, anchor: GridPoint, preview: EncounterPreview, requestId: string): Promise<{ tokenIds: string[] }> {
+    return (await this.client.post(`/api/campaigns/${campaignId}/maps/${mapId}/encounters`, {
+      action: 'place', id, anchor, digest: preview.digest, faces: preview.faces, requestId,
+    })).data;
+  }
+
+  async exportRoomCollection(campaignId: string, mapId: string, selected: string[], includeTreasure: boolean,
+    key: string, metadata: TableCollectionMetadata, includeDocuments = false, includeEncounters = false, includeArtwork = false, includeScene = false): Promise<RoomCollectionFile> {
+    return (await this.client.post(`/api/campaigns/${campaignId}/maps/${mapId}/keyed-locations/collection`,
+      { action: 'export', selected, includeTreasure, includeDocuments, ...(includeEncounters && { includeEncounters }), ...(includeArtwork && { includeArtwork }), ...(includeScene && { includeScene }), key, metadata })).data.file;
+  }
+
+  async reviewRoomCollection(campaignId: string, mapId: string, file: unknown, selected: string[] | undefined,
+    includeTreasure: boolean, review?: string, instance?: {key:string;name:string},
+    choices?: import('@/types/mapLocations').RoomCollectionChoice[]): Promise<RoomCollectionReview> {
+    return (await this.client.post(`/api/campaigns/${campaignId}/maps/${mapId}/keyed-locations/collection`,
+      { action: review ? 'import' : 'preview', file, selected, includeTreasure, review, ...(instance && {instance}), ...(choices?.length && { choices }) })).data;
+  }
+
+  async keyedLocations(campaignId: string, mapId: string): Promise<{ locations: MapLocation[] }> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/maps/${mapId}/keyed-locations`)).data;
+  }
+
+  async saveKeyedLocation(campaignId: string, mapId: string, command: MapLocationCommand): Promise<{ location: MapLocation | null }> {
+    return (await this.client.post(`/api/campaigns/${campaignId}/maps/${mapId}/keyed-locations`, command)).data;
+  }
+
+  async livePlayerPreview(campaignId: string, mapId: string,
+    choice: import('@/components/campaign/map/previewSelection').ResolvedPreviewSelection,
+    terrain: string | undefined, signal: AbortSignal): Promise<{
+      terrain: { key: string; data?: string } | null;
+      tokens: import('@/types').Token[];
+      doors: import('@/types/walls').WallSegment[];
+      refreshInMs?: number | null;
+    }> {
+    const viewer = choice.kind === 'player' ? choice.userId : choice.kind === 'token' ? choice.tokenId : undefined;
+    return (await this.client.get(`/api/campaigns/${campaignId}/maps/${mapId}/player-preview`, {
+      params: { kind: choice.kind, viewer, terrain }, signal,
+    })).data;
+  }
+
+  async illuminationPlan(campaignId: string, mapId: string): Promise<import('@/types/illumination').IlluminationPlan> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/maps/${mapId}/illumination-plan`)).data;
+  }
+
+  async saveIlluminationPlan(campaignId: string, mapId: string, plan: import('@/types/illumination').IlluminationPlan): Promise<import('@/types/illumination').IlluminationPlan> {
+    return (await this.client.put(`/api/campaigns/${campaignId}/maps/${mapId}/illumination-plan`, { revision: plan.revision, regions: plan.regions })).data;
+  }
+
+  async setDisplayIllumination(campaignId: string, mapId: string, action: 'apply' | 'apply-with-players' | 'withdraw', revision: number, presentationVersion: number): Promise<import('@/types/illumination').IlluminationPlan> {
+    return (await this.client.put(`/api/campaigns/${campaignId}/maps/${mapId}/illumination-plan`, {
+      action, revision, presentationVersion,
+    })).data;
+  }
+
+  async reviewRoomShare(campaignId: string, mapId: string, id: string, revision: number, picture: boolean): Promise<import('@/types/mapLocations').RoomShareReview> {
+    return (await this.client.post(`/api/campaigns/${campaignId}/maps/${mapId}/keyed-locations`, { action: 'review-share', id, revision, picture })).data;
+  }
+
+  async locationDiscoveries(campaignId: string, mapId: string): Promise<{ discoveries: (LocationDiscovery & { id: string; picture?: string })[] }> {
+    return (await this.client.get(`/api/campaigns/${campaignId}/maps/${mapId}/location-discoveries`)).data;
+  }
+
+  async soloGameTime(campaignId: string, change?: { expectedMinute: number | null; minute: number }): Promise<{ minute: number | null }> {
+    return (await (change ? this.client.put(`/api/campaigns/${campaignId}/solo-workspace/game-time`, change) : this.client.get(`/api/campaigns/${campaignId}/solo-workspace/game-time`))).data;
+  }
+
+  async soloLuck(campaignId: string, command?: SoloLuckCommand): Promise<SoloLuckState> {
+    return (await (command ? this.client.post(`/api/campaigns/${campaignId}/solo-workspace/luck`, command) : this.client.get(`/api/campaigns/${campaignId}/solo-workspace/luck`))).data;
+  }
+
+  async soloRoundLights(campaignId: string, command?: { enabled: boolean } | { expectedRound: number } | { encounter: string }): Promise<SoloRoundState> {
+    if (!command) return (await this.client.get(`/api/campaigns/${campaignId}/solo-workspace/round-lights`)).data;
+    if ('enabled' in command) return (await this.client.put(`/api/campaigns/${campaignId}/solo-workspace/round-lights`, command)).data;
+    if ('expectedRound' in command) {
+      return (await this.client.post(`/api/campaigns/${campaignId}/solo-workspace/round-lights/advance`, command)).data;
+    }
+    return (await this.client.post(`/api/campaigns/${campaignId}/solo-workspace/round-lights/recover`, command)).data;
+  }
+
+  async askSoloOracle(campaignId: string, question: string, odds: OracleOdds, faces?: number[]): Promise<OracleResult> {
+    return (await this.client.post(`/api/campaigns/${campaignId}/solo-workspace/oracle`, { question, odds, faces })).data;
   }
 
   private setupInterceptors() {
@@ -926,6 +1165,11 @@ class ApiClient {
     return response.data;
   }
 
+  async getEquippedArmor(id: string): Promise<{ base: number | null; modifier: number | null; effective: number | null; review: boolean; abilityScores?: Partial<Record<import('@/types/game-systems').ShadowdarkStat, number>>; weaponBonuses?: Record<string, number> }> {
+    const response = await this.client.get(`/api/characters/${id}/equipped-armor`);
+    return response.data;
+  }
+
   async getCharacter(id: string): Promise<{ character: Character }> {
     const response = await this.client.get<{ character: Character }>(`/api/characters/${id}`);
     return response.data;
@@ -1468,11 +1712,11 @@ class ApiClient {
    */
   async downloadCampaignExport(
     campaignId: string,
-    params: { includeAudio: boolean },
+    params: { includeAudio: boolean; includePrivateRooms?: boolean; includeParty?: boolean; includeDroppedLights?: boolean; includeEncounters?: boolean; includeAwardHistory?: boolean },
     fileName: string
   ): Promise<'saved' | 'cancelled'> {
     const response = await fetch(
-      `${API_BASE_URL}/api/campaigns/${encodeURIComponent(campaignId)}/export?includeAudio=${params.includeAudio}`,
+      `${API_BASE_URL}/api/campaigns/${encodeURIComponent(campaignId)}/export?includeAudio=${params.includeAudio}${params.includePrivateRooms ? '&includePrivateRooms=true' : ''}${params.includeParty ? '&includeParty=true' : ''}${params.includeDroppedLights ? '&includeDroppedLights=true' : ''}${params.includeEncounters ? '&includeEncounters=true' : ''}${params.includeAwardHistory ? '&includeAwardHistory=true' : ''}`,
       { credentials: 'include' }
     );
     if (!response.ok) throw await refusalFrom(response);

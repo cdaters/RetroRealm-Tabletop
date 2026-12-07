@@ -1,3 +1,4 @@
+import type { MusicTrack, MusicTimeline } from '@/types/ambientVoice';
 // ============================================
 // Campaign Context
 // Manages campaign state and data
@@ -216,9 +217,9 @@ interface CampaignContextState {
   /** Update atmosphere effect — called by AtmospherePlayer on WS broadcast */
   updateAtmosphereEffect: (effect: string | null) => void;
   /** Active ambient audio (assetId, audioUrl, volume, loop) or null when stopped */
-  activeAtmosphereAudio: { assetId: string; audioUrl: string; volume: number; loop: boolean } | null;
+  activeAtmosphereAudio: MusicTrack | null;
   /** Update atmosphere audio — called by AtmospherePlayer on WS broadcast */
-  updateAtmosphereAudio: (audio: { assetId: string; audioUrl: string; volume: number; loop: boolean } | null) => void;
+  updateAtmosphereAudio: (audio: MusicTrack | null) => void;
 }
 
 // ============================================
@@ -245,7 +246,7 @@ interface CampaignProviderProps {
  */
 interface VibeSettingsBlob {
   atmosphereEffect?: string | null;
-  atmosphereAudio?: {
+  atmosphereAudio?: MusicTimeline & {
     assetId?: string;
     volume?: number;
     loop?: boolean;
@@ -312,7 +313,7 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   const [activeSession, setActiveSession] = useState<{ id: string; sessionNumber: number; startedAt: string } | null>(null);
   // Atmosphere state — effect + audio
   const [activeAtmosphereEffect, setActiveAtmosphereEffect] = useState<string | null>(null);
-  const [activeAtmosphereAudio, setActiveAtmosphereAudio] = useState<{ assetId: string; audioUrl: string; volume: number; loop: boolean } | null>(null);
+  const [activeAtmosphereAudio, setActiveAtmosphereAudio] = useState<MusicTrack | null>(null);
   // Each load is numbered and only the newest is applied, so the answer for
   // a campaign the page has already left cannot write over the next one.
   const loadSeq = useRef(0);
@@ -378,6 +379,8 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
         audioUrl: `/api/assets/audio/${vs.atmosphereAudio.assetId}`,
         volume: vs.atmosphereAudio.volume ?? 0.5,
         loop: vs.atmosphereAudio.loop !== false,
+        startedAt: vs.atmosphereAudio.startedAt, positionMs: vs.atmosphereAudio.positionMs,
+        paused: vs.atmosphereAudio.paused, revision: vs.atmosphereAudio.revision,
       });
     } else {
       setActiveAtmosphereAudio(null);
@@ -916,7 +919,7 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   }, []);
 
   // Update atmosphere audio (called by AtmospherePlayer on WS broadcast)
-  const updateAtmosphereAudio = useCallback((audio: { assetId: string; audioUrl: string; volume: number; loop: boolean } | null) => {
+  const updateAtmosphereAudio = useCallback((audio: MusicTrack | null) => {
     setActiveAtmosphereAudio(audio);
   }, []);
 

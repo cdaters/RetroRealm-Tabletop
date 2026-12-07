@@ -29,6 +29,21 @@ export interface RulePolygon {
   points: RulePoint[];
 }
 
+/** Ambient light has a map default and optional polygons ordered from lowest to highest priority. */
+export type AmbientLight = boolean | {
+  daylight: boolean;
+  regions: readonly (RulePolygon & { daylight: boolean })[];
+};
+
+function daylightAt(p: RulePoint, ambient: AmbientLight, inside: InsideFn): boolean {
+  if (typeof ambient === 'boolean') return ambient;
+  for (let i = ambient.regions.length - 1; i >= 0; i--) {
+    const region = ambient.regions[i];
+    if (inside(p, region)) return region.daylight;
+  }
+  return ambient.daylight;
+}
+
 /** Whether a point lies inside a polygon; supplied by the caller's raycaster. */
 export type InsideFn = (p: RulePoint, poly: RulePolygon) => boolean;
 
@@ -63,12 +78,12 @@ export function tierAt(
   p: RulePoint,
   viewers: readonly Viewer[],
   lights: readonly Lit[],
-  globalIllumination: boolean,
+  globalIllumination: AmbientLight,
   inside: InsideFn
 ): Tier {
   const seeing = viewers.filter((v) => inside(p, v.sight));
   if (seeing.length === 0) return 'dark';
-  if (globalIllumination) return 'bright';
+  if (daylightAt(p, globalIllumination, inside)) return 'bright';
 
   let alpha = 0;
   if (seeing.some((v) => distance(p, v) <= v.selfPx)) {
@@ -89,7 +104,7 @@ export function isSeen(
   p: RulePoint,
   viewers: readonly Viewer[],
   lights: readonly Lit[],
-  globalIllumination: boolean,
+  globalIllumination: AmbientLight,
   inside: InsideFn
 ): boolean {
   return tierAt(p, viewers, lights, globalIllumination, inside) !== 'dark';

@@ -6,6 +6,13 @@ export function shadowdarkGearCapacity(strength?: number, bonus = 0): number {
   return Math.max(0, Math.max(10, strength ?? 0) + bonus);
 }
 
+// Cursed Scroll 2 pp. 28–29. A rider's carried equipment is included in
+// their ten slots. The wagon alternative excludes a rider.
+export function redSandsMountLoad(modifier: number | undefined, load: 'led' | 'ridden' | 'wagon') {
+  return { capacity: modifier === undefined ? null : Math.max(0, 5 * modifier) + (load === 'wagon' ? 15 : 0),
+    riderSlots: load === 'ridden' ? 10 : 0 };
+}
+
 export function shadowdarkSpellDC(tier: number): number {
   return 10 + tier;
 }
@@ -135,15 +142,16 @@ export function shadowdarkTalentResult<T extends { roll: string }>(table: readon
 /** Core pp. 18, 37, 88–89. Ability modifiers affect attack rolls. Weapon
  * damage receives only applicable bonuses such as mastery. */
 export function shadowdarkWeaponRoll(options: {
-  level: number; score: number; mastered: boolean; damage: string; ancestryAttack: number; ancestryDamage: number; talentAttack: number;
+  level: number; score: number; mastered: boolean; damage: string; weaponBonus?: number; ancestryAttack: number; ancestryDamage: number; talentAttack: number;
 }) {
   const { level, score, mastered, damage, ancestryAttack, ancestryDamage, talentAttack } = options;
   if (!Number.isInteger(score) || score < 1 || score > 99 || !Number.isInteger(level) || level < 0 ||
       level > 10 || !/^1d(?:4|6|8|10|12)$/.test(damage)) return undefined;
   const mastery = mastered && level > 0 ? 1 + Math.floor(level / 2) : 0;
   const ability = shadowdarkModifier(score);
-  const hit = ability + mastery + ancestryAttack + talentAttack;
-  const bonus = mastery + ancestryDamage;
+  const weaponBonus = options.weaponBonus ?? 0;
+  const hit = ability + mastery + ancestryAttack + talentAttack + weaponBonus;
+  const bonus = mastery + ancestryDamage + weaponBonus;
   return { ability, mastery, hit, bonus, attack: '1d20' + (hit >= 0 ? '+' : '') + hit,
     damage: damage + (bonus ? (bonus > 0 ? '+' : '') + bonus : '') };
 }

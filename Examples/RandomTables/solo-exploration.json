@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "tables": [
+    {
+      "id": "emberwheel-names", "name": "Emberwheel place names", "kind": "range", "dice": "d6",
+      "entries": [
+        { "from": 1, "to": 2, "text": "The Mill of Cold Bells" },
+        { "from": 3, "to": 4, "text": "The Sealed Sluices" },
+        { "from": 5, "to": 6, "text": "The Ashen Weigh House" }
+      ]
+    },
+    {
+      "id": "emberwheel-rooms", "name": "Emberwheel room prompts", "kind": "range", "dice": "d6",
+      "entries": [
+        { "from": 1, "to": 2, "text": "A chamber where empty pulleys creak against the ceiling." },
+        { "from": 3, "to": 4, "text": "A workshop with a cracked basin and a bench marked in chalk." },
+        { "from": 5, "to": 6, "text": "A store with narrow aisles and a stone trough worn smooth." }
+      ]
+    },
+    {
+      "id": "emberwheel-environment", "name": "Emberwheel environmental prompts", "kind": "range", "dice": "d6",
+      "entries": [
+        { "from": 1, "to": 2, "text": "Cold current from a gap below the floor." },
+        { "from": 3, "to": 4, "text": "The smell of iron grows stronger." },
+        { "from": 5, "to": 6, "text": "A dropped pebble takes longer than expected to land." }
+      ]
+    },
+    {
+      "id": "emberwheel-encounters", "name": "Emberwheel encounters", "kind": "range", "dice": "d6",
+      "entries": [
+        { "from": 1, "to": 2, "text": "A watchful sentinel circles a doorway." },
+        { "from": 3, "to": 4, "text": "A tired messenger listens for footsteps in the dark." },
+        { "from": 5, "to": 6, "text": "A pair of scavengers examine a broken lock." }
+      ]
+    },
+    {
+      "id": "emberwheel-treasure", "name": "Emberwheel treasure prompts", "kind": "range", "dice": "d6",
+      "entries": [
+        { "from": 1, "to": 2, "text": "A brass key with a maker's mark." },
+        { "from": 3, "to": 4, "text": "A waterproof pouch of trade tokens." },
+        { "from": 5, "to": 6, "text": "A small silver mirror wrapped in cloth." }
+      ]
+    },
+    {
+      "id": "emberwheel-travel", "name": "Emberwheel travel cues", "kind": "weighted",
+      "entries": [
+        { "weight": 2, "text": "An old trail marker confirms the route." },
+        { "weight": 1, "text": "A fallen beam forces a detour." },
+        { "weight": 1, "text": "A distant light offers a landmark." }
+      ]
+    }
+  ]
+}

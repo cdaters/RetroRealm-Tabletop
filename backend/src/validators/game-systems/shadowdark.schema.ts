@@ -26,7 +26,7 @@ const levelHp = z.strictObject({
   const computed = shadowdarkLevelHp(record);
   if (record.maximum !== computed) ctx.addIssue({ code: 'custom', message: 'Hit point inputs and calculated maximum must agree' });
 });
-const item = feature.extend({
+export const shadowdarkInventoryItemSchema = feature.extend({
   itemId: z.uuid().optional(), quantity: count, slots: count, equipped: z.boolean().optional(),
   equipment: contentSnapshotSchema.refine(s => s.definition.category === 'equipment', 'Choose an equipment definition').optional(),
 }).refine(row => (!row.equipment && row.equipped === undefined) || row.itemId, 'Structured inventory requires an item ID');
@@ -52,8 +52,16 @@ export const shadowdarkCharacterDataSchema = z.object({
   ac: count,
   stats: z.object({ str: score, dex: score, con: score, int: score, wis: score, cha: score }).optional(),
   hp: z.object({ current: count, maximum: count }).optional(),
+  travelAnimal: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('companion'), handler: shortText, notes: note,
+      manualSlots: z.int().min(0).max(999).optional(), pcInjuryProcedure: z.boolean().optional() }),
+    z.strictObject({ kind: z.literal('mount'), handler: shortText, notes: note,
+      manualSlots: z.int().min(0).max(999).optional(), redSands: z.strictObject({
+        strengthModifier: z.int().min(-10).max(20).optional(), load: z.enum(['led', 'ridden', 'wagon']),
+      }).optional() }),
+  ]).optional(),
   gearCapacityBonus: z.number().int().min(-99).max(99).optional(),
-  inventory: sheetList(item).refine(rows => {
+  inventory: sheetList(shadowdarkInventoryItemSchema).refine(rows => {
     const ids = rows.flatMap(row => row.itemId ? [row.itemId] : []);
     return new Set(ids).size === ids.length;
   }, 'Duplicate inventory item ID').optional(),

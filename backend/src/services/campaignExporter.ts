@@ -1,3 +1,12 @@
+import { preparedMix, mixRecordings } from '../validators/soundscapes';
+import { exportPrivateRooms } from './privateRoomArchive';
+import { CollectionError } from './roomCollectionDocuments';
+import { ZodError } from 'zod';
+import { exportParty, privateArchiveIdentities } from './partyArchive';
+import { exportAwards, MAX_ARCHIVED_AWARDS } from './treasureAwardArchives';
+import { encounterArchive } from './encounterArchives';
+import { ArchiveRefusedError } from '../utils/archive';
+import { exportDroppedLights } from './droppedLightArchives';
 import { exportManagedLights } from './lightArchives';
 import { loadLightClocks } from './lightClocks';
 import { legacyLights } from '../utils/mapLights';
@@ -15,6 +24,7 @@ import { legacyLights } from '../utils/mapLights';
  * Security: strips all user IDs, server-specific paths, and internal references.
  */
 
+import { Prisma } from '@prisma/client';
 import type { Writable } from 'stream';
 import path from 'path';
 import fs from 'fs';
@@ -26,6 +36,7 @@ import { getCampaignArchiveSizeLimit, megabytes } from '../utils/campaignArchive
 import { readTokens, readJsonObject } from '../utils/prisma-json';
 import { extractAssetId } from '../utils/asset-urls';
 import { vibePeriodAudioAssetId } from '../utils/vibeAudio';
+import { maySelect } from './campaignAudioAccess';
 import { canReadAsset } from './permissions';
 import { IMPORT_LIMITS } from '../validators/campaignImport';
 import { MAX_EXTENSION_LENGTH, MAX_ORIGINAL_NAME_LENGTH, shortenFileName } from '../validators/assets';
@@ -34,8 +45,13 @@ import { DRAWING_ORDER, campaignGmId, drawingForArchive } from './mapDrawings';
 // ── Exported types ──────────────────────────────────────────────────────────
 
 export interface ExportOptions {
+  includePrivateRooms?: boolean;
+  includeParty?: boolean;
   includeAudio?: boolean;
   includeTokens?: boolean;
+  includeAwardHistory?: boolean;
+  includeEncounters?: boolean;
+  includeDroppedLights?: boolean;
 }
 
 /** Who is exporting: only assets they may read go into the archive. */
@@ -140,18 +156,85 @@ export async function prepareCampaignExport(
   const { includeAudio = false, includeTokens = true } = options;
 
   // 1. Fetch campaign with all related data
-  const campaign = await prisma.campaign.findUnique({
-    where: { id: campaignId },
-    include: {
-      // Oldest first, so an import makes them in the order they were made
-      // and its Map Library lists them as this one does.
-      maps: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
-      creatureTemplates: { where: { source: 'custom' } },
-      tokenTemplates: true,
-    },
-  });
+  // Read the completed-round count, map sources and shared fuel budgets
+  // together. A concurrent round advance must appear on both sides or neither.
+  const { campaign, lightClocks, lightExportTime, groundItems, encounters, awardHistory, partyFile, roomFile } = await prisma.$transaction(async tx => {
+    const campaign = await tx.campaign.findUnique({
+      where: { id: campaignId },
+      include: {
+        // Oldest first, so an import makes them in the order they were made
+        // and its Map Library lists them as this one does.
+        maps: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], include: {
+          illuminationPlan: !!options.includePrivateRooms,
+          soundscapes:{where:includeAudio ? {} : {sceneKey:{in:[]}},select:{sceneKey:true,name:true,mix:true},orderBy:{sceneKey:'asc'}},
+          soundEmitters: { where: includeAudio ? {} : { sourceKey: { in: [] } }, orderBy: { sourceKey: 'asc' }, select: {
+            sourceKey: true, name: true, assetId: true, zonePoints: true, column: true, row: true, radiusFeet: true,
+            asset: { select: { type: true, scope: true, campaignId: true, uploadedById: true } },
+            spirit: true, dampenWalls: true, volume: true, loop: true, windowSeconds: true, enabled: true,
+          } },
+        } },
+        creatureTemplates: { where: { source: 'custom' } },
+        tokenTemplates: true,
+        soundCues: { where: includeAudio ? {} : { cueKey: { in: [] } }, orderBy: { cueKey: 'asc' }, select: {
+          cueKey:true, assetId:true, name:true, category:true, tags:true, volume:true, favorite:true, windowSeconds:true,
+          asset:{ select:{ type:true, scope:true, campaignId:true, uploadedById:true } },
+        } },
+        ambientVoices: { orderBy: { slot: 'asc' }, select: { slot: true, assetId: true, volume: true, loop: true, fadeMs: true } },
+      },
+    });
 
-  if (!campaign) throw new Error('Campaign not found');
+    if (!campaign) throw new Error('Campaign not found');
+    if ((options.includeParty || options.includePrivateRooms || campaign.maps.some(map => map.soundEmitters?.length)) && !await tx.campaignMembership.count({
+      where: { campaignId, userId: viewer.userId, role:'GM' } })) throw new ArchiveRefusedError('Only the current GM may export private campaign records.');
+    let encounters;
+    let roomFile;
+    if (options.includeEncounters || options.includePrivateRooms) {
+      const groups = await tx.encounterGroup.findMany({ where: { campaignId }, orderBy: { id: 'asc' },
+        select: { id: true, name: true, description: true, revision: true, members: true } });
+      const receipts = await tx.encounterPlacement.findMany({ where: { map: { campaignId } },
+        select: { mapId: true, requestId: true, digest: true, tokenIds: true }, orderBy: [{ mapId: 'asc' }, { requestId: 'asc' }] });
+      const mapIndices = new Map(campaign.maps.map((map, i) => [map.id, i]));
+      const parsed = encounterArchive.safeParse({ version: 1, groups: groups.map(({ name, description, revision, members }) => ({ name, description, revision, members })), placements: receipts.map(({ mapId, ...row }) =>
+        ({ ...row, mapIndex: mapIndices.get(mapId) })) });
+      if (!parsed.success) throw new ArchiveRefusedError('The prepared encounters or their placement history exceed the archive format.');
+      const sources = { creature: new Set(campaign.creatureTemplates.map(c => c.id)),
+        template: new Set(campaign.tokenTemplates.filter(t => t.type === 'npc').map(t => t.id)) };
+      for (const group of parsed.data.groups) {
+        if (group.members.some(member => !sources[member.kind].has(member.sourceId)))
+          throw new ArchiveRefusedError('Encounter “' + group.name + '” needs a library entry outside this campaign. Choose a campaign creature or NPC template, or export without encounters.');
+      }
+      encounters = parsed.data;
+      if (options.includePrivateRooms) {
+        try { roomFile = await exportPrivateRooms(tx, campaignId, campaign.maps, groups.map(g=>g.id), viewer); }
+        catch (error) {
+          if (error instanceof CollectionError) throw new ArchiveRefusedError(error.message);
+          if (error instanceof ZodError) throw new ArchiveRefusedError('A private room or its treasure has an unsupported record.');
+          throw error;
+        }
+      }
+    }
+    const lightExportTime = Date.now();
+    const ground = (options.includeDroppedLights || options.includeParty) && campaign.gameSystem === 'SHADOWDARK'
+      ? await tx.gearLightItem.findMany({ where: { characterId: null, map: { campaignId } },
+        select: { sourceId: true, mapId: true, itemId: true, item: true, kind: true } }) : [];
+    // A magic item's charges and identity belong to its separate award record.
+    // Carrying only its lantern half would make an incomplete physical copy.
+    const awards = ground.length ? await tx.awardedMagicItem.findMany({ where: { itemId: { in: ground.map(g => g.itemId) } }, select: { itemId: true } }) : [];
+    const tracked = new Set(awards.map(a => a.itemId));
+    const groundItems = new Map(ground.filter(g => !tracked.has(g.itemId)).map(g => [g.sourceId, g]));
+    const lightClocks = await loadLightClocks(campaign.maps, tx, lightExportTime);
+    let partyFile;
+    if (options.includeParty) {
+      if (!includeTokens || campaign.gameSystem !== 'SHADOWDARK') throw new ArchiveRefusedError('A private party archive requires Shadowdark and map tokens.');
+      if (await tx.partyRecovery.count({ where: { campaignId, decision: { equals: Prisma.DbNull } } }))
+        throw new ArchiveRefusedError('Finish the pending party review before exporting another private party archive.');
+      partyFile = await exportParty(tx, campaignId, campaign.maps, lightClocks, lightExportTime);
+    }
+    const awardHistory = (options.includeAwardHistory || options.includePrivateRooms) && campaign.gameSystem === 'SHADOWDARK'
+      ? exportAwards(await tx.treasureAward.findMany({ where: { campaignId }, orderBy: [{ createdAt: 'asc' }, { requestId: 'asc' }],
+        take: MAX_ARCHIVED_AWARDS + 1, select: { requestId: true, digest: true, createdAt: true, summary: true } }), partyFile?.actorIds) : undefined;
+    return { campaign, encounters, awardHistory, lightExportTime, groundItems, lightClocks, partyFile, roomFile };
+  }, { isolationLevel: 'RepeatableRead' });
   // The campaign's GM, by whom each drawing's share of its map's markup
   // layer is written (drawingShare).
   const gmId = await campaignGmId(prisma, campaignId);
@@ -179,24 +262,74 @@ export async function prepareCampaignExport(
     return assetIds.has(id) ? id : null;
   }
 
+  if (partyFile) {
+    for (const [i, actor] of partyFile.party.actors.entries()) actor.portrait = await registerAsset(partyFile.portraits[i]);
+  }
   // 2b. Sound is used only by the atmosphere: each period's track and the
   // ambient one. Their ids stay in the campaign settings as they are, and
   // the importer points them at its copies of the files.
+  const mapSounds = [];
+  const soundscapes = [];
   if (includeAudio) {
+    for (const [mapIndex, map] of campaign.maps.entries()) {
+      const scenes = map.soundscapes.map(s=>({...s,mix:preparedMix.parse(s.mix)}));
+      const ids = [...new Set(scenes.flatMap(s=>mixRecordings(s.mix)))];
+      if (ids.length) {
+        const assets = await prisma.asset.findMany({where:{id:{in:ids}}});
+        if (assets.length!==ids.length) throw new ArchiveRefusedError('A saved soundscape needs a missing recording.');
+        for (const asset of assets) {
+          if (!maySelect(asset,campaignId,viewer.userId) || !await registerAsset(asset.id,'AUDIO'))
+            throw new ArchiveRefusedError('A saved soundscape recording is unavailable. Replace it or export without audio.');
+        }
+      }
+      if (scenes.length) soundscapes.push({mapIndex,scenes});
+      const sources = [];
+      for (const { asset, zonePoints, ...source } of map.soundEmitters) {
+        if (!maySelect(asset, campaignId, viewer.userId) || !await registerAsset(source.assetId, 'AUDIO')) throw new ArchiveRefusedError('A map sound is unavailable. Replace it or export without audio.');
+        sources.push(zonePoints === null ? source : { ...source, zonePoints });
+      }
+      if (sources.length) mapSounds.push({ mapIndex, sources });
+    }
+  }
+  const soundboard = [];
+  for (const { asset, ...cue } of campaign.soundCues) {
+    if (!maySelect(asset, campaignId, viewer.userId) || !await registerAsset(cue.assetId, 'AUDIO'))
+      throw new ArchiveRefusedError('A soundboard recording is unavailable. Replace it or export without audio.');
+    soundboard.push(cue);
+  }
+  const ambientLayers = [];
+  if (includeAudio) {
+    for (const voice of campaign.ambientVoices) {
+      if (await registerAsset(voice.assetId, 'AUDIO')) ambientLayers.push(voice);
+    }
     for (const id of atmosphereTrackIds(campaign.vibeSettings)) await registerAsset(id, 'AUDIO');
   }
 
   // 3. Build map data and register map assets
   const mapDataArray: Array<Record<string, unknown>> = [];
   let totalTokenCount = 0;
-  const lightClocks = await loadLightClocks(campaign.maps);
-  const lightExportTime = Date.now();
 
-  for (const map of campaign.maps) {
+  const aliases = partyFile || roomFile ? privateArchiveIdentities() : undefined;
+  if (aliases && encounters) for (const p of encounters.placements) p.tokenIds = p.tokenIds.map(id=>aliases.token(p.mapIndex,id));
+  if (aliases && partyFile) for (const actor of partyFile.party.actors) {
+    for (const t of actor.tokens) t.tokenId=aliases.token(t.mapIndex,t.tokenId);
+    for (const l of actor.carried) aliases.light(l.mapIndex,l.source);
+  }
+  for (const [mapIndex,map] of campaign.maps.entries()) {
     const imageRef = await registerAsset(map.imageUrl);
     const baseLayerRef = await registerAsset(map.baseLayerUrl);
     const spiritLayerRef = map.spiritLayerUrl ? await registerAsset(map.spiritLayerUrl) : null;
 
+    // Capture lit holders before map token IDs are replaced with archive aliases.
+    const droppedLights = groundItems.size ? exportDroppedLights(map,groundItems,lightClocks,lightExportTime) : undefined;
+    const managed = exportManagedLights(map,lightClocks,includeTokens,lightExportTime);
+    if (aliases) {
+      for (const l of [...(managed?.sources ?? []),...(managed?.roundSources ?? [])]) aliases.light(mapIndex,l);
+      for (const row of droppedLights?.items ?? []) {
+        aliases.light(mapIndex,row.source);
+        row.item.itemId=aliases.groundItem(row.item.itemId!);
+      }
+    }
     // Register token image assets
     const tokens = includeTokens ? readTokens(map.tokens) : [];
     for (const token of tokens) {
@@ -205,6 +338,7 @@ export async function prepareCampaignExport(
         if (tokenAssetRef) token.imageUrl = tokenAssetRef;
       }
       // Strip server-specific fields
+      if (aliases) token.id=aliases.token(mapIndex,token.id);
       delete token.characterId;
       delete token.controlledBy;
     }
@@ -234,9 +368,12 @@ export async function prepareCampaignExport(
       lightingEnabled: map.lightingEnabled,
       fogEnabled: map.fogEnabled,
       globalIllumination: map.globalIllumination,
+      ...(options.includePrivateRooms && map.illuminationPlan && { illuminationRegions:map.illuminationPlan.regions }),
+      ...(map.explorePaths && { explorePaths: true }),
       explorationEnabled: map.explorationEnabled,
       lights: legacyLights(map.lights),
-      managedLights: exportManagedLights(map, lightClocks, includeTokens, lightExportTime),
+      droppedLights,
+      managedLights: managed,
     });
   }
 
@@ -245,6 +382,7 @@ export async function prepareCampaignExport(
   for (const creature of campaign.creatureTemplates) {
     const imageRef = creature.imageUrl ? await registerAsset(creature.imageUrl) : null;
     creaturesData.push({
+      sourceId: encounters ? creature.id : undefined,
       name: creature.name,
       gameSystem: creature.gameSystem,
       challengeRating: creature.challengeRating,
@@ -263,6 +401,7 @@ export async function prepareCampaignExport(
   for (const template of campaign.tokenTemplates) {
     const imageRef = template.imageUrl ? await registerAsset(template.imageUrl) : null;
     tokenTemplatesData.push({
+      sourceId: encounters ? template.id : undefined,
       name: template.name,
       imageAssetRef: imageRef,
       type: template.type,
@@ -311,20 +450,32 @@ export async function prepareCampaignExport(
     tokenTemplateCount: tokenTemplatesData.length,
     assetCount: assetMap.size,
     // Whether the archive holds any sound, which an import window shows.
+    privateRoomCount: roomFile?.rooms.length,
+    privateSheetCount: partyFile?.party.actors.length,
+    awardReceiptCount: awardHistory?.receipts.length,
     includesAudio: [...assetMap.values()].some((a) => a.type === 'AUDIO'),
     totalSizeBytes,
   };
 
   // 9. Build campaign settings (strip IDs and user references)
   const campaignSettings = {
+    encounters, awardHistory, party: partyFile?.party, privateRooms: roomFile,
     name: campaign.name,
     description: campaign.description,
     gameSystem: campaign.gameSystem,
     vibeSettings: campaign.vibeSettings,
+    ...(soundscapes.length > 0 && { soundscapes }),
+    ...(soundboard.length > 0 && { soundboard }),
+    ...(mapSounds.length > 0 && { mapSounds }),
+    ...(ambientLayers.length > 0 && { ambientLayers }),
     currentVibe: campaign.currentVibe,
     spiritLayerEnabled: campaign.spiritLayerEnabled,
     spiritLayerStyle: campaign.spiritLayerStyle,
     playersMayDraw: campaign.playersMayDraw,
+    ...(campaign.gameSystem === 'SHADOWDARK' && campaign.roundLights && { roundLighting: {
+      completed: campaign.lightRound, interrupted: !!campaign.lightEncounter,
+      encounterRound: campaign.lightEncounter ? campaign.lightEncounterRound : 0,
+    } }),
   };
 
   // 10. The archive's data files, written before the pictures.

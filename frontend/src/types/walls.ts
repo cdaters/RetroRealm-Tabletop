@@ -74,6 +74,8 @@ export interface LightManagement {
   fuel?: {
     durationMs: number;
     remainingMs: number;
+    durationRounds?: number;
+    remainingRounds?: number;
     reusable: boolean;
     clockId: string | null;
   };
@@ -89,6 +91,8 @@ export interface LightClockSnapshot {
   id: string;
   deadline: number | null;
   remainingMs: number;
+  remainingRounds?: number;
+  roundPaused?: boolean;
   revision: number;
   shared: boolean;
   serverTime: number;

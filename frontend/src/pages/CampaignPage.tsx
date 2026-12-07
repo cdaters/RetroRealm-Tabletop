@@ -11,7 +11,8 @@
 // it is open, and the token quick editor.
 // ============================================
 
-import { useState, useEffect, lazy, Suspense, type ReactNode } from 'react';
+import type { CreatureReferenceActions } from '@/components/campaign/map/CreatureReferences';
+import { useRef, useState, useEffect, lazy, Suspense, type ReactNode } from 'react';
 import { isCampaignOwner } from '@/utils/campaignRoles';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router';
@@ -37,6 +38,7 @@ import MapManager from '@/components/campaign/MapManager';
 import TokenManager from '@/components/campaign/TokenManager';
 import SpiritLayerControls from '@/components/campaign/SpiritLayerControls';
 import AtmospherePanel from '@/components/campaign/AtmospherePanel';
+import { AmbientMixProvider } from '@/components/campaign/AmbientMix';
 import AtmospherePlayer from '@/components/campaign/AtmospherePlayer';
 import TableRefusals from '@/components/campaign/TableRefusals';
 import NpcQuickEditor from '@/components/campaign/NpcQuickEditor';
@@ -120,6 +122,8 @@ function CampaignPageContent() {
     // would silently never happen. (`socket` is a module singleton, so it never
     // changes identity and cannot re-trigger this on its own.)
   }, [socket, refreshCurrentMap]);
+  const references = useRef<CreatureReferenceActions>(null);
+  const [referenceMapId, setReferenceMapId] = useState<string | null>(null);
   const [isMapManagerOpen, setIsMapManagerOpen] = useState(false);
   const [isTokenManagerOpen, setIsTokenManagerOpen] = useState(false);
   const [isSpiritLayerOpen, setIsSpiritLayerOpen] = useState(false);
@@ -255,12 +259,12 @@ function CampaignPageContent() {
               </div>
             }
           >
-            <MapCanvas onEditToken={editToken} onShowShortcuts={() => setIsShortcutsOpen(true)} />
+            <MapCanvas referenceActions={references} onReferenceMap={setReferenceMapId} onEditToken={editToken} onShowShortcuts={() => setIsShortcutsOpen(true)} />
           </Suspense>
         </div>
       </div>
     ),
-    session: <SessionPanels />,
+    session: <SessionPanels referenceMapId={referenceMapId} openReference={id => references.current?.open(id) ?? false} />,
     party: (
       <div className="space-y-4">
         <CampaignInfo onLeft={endTable} />
@@ -415,7 +419,7 @@ export default function CampaignPage() {
     <CampaignProvider>
       <WebSocketProvider>
         <LayoutProvider compact={compact}>
-          <CampaignPageContent />
+          <AmbientMixProvider><CampaignPageContent /></AmbientMixProvider>
         </LayoutProvider>
       </WebSocketProvider>
     </CampaignProvider>

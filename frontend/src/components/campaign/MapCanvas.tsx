@@ -128,6 +128,7 @@ import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
 import { applyViewport, clearLayer, drawSaved, effectiveDpr, resetLayer, sizeBackingStore } from './map/layerCanvas';
 import api from '@/services/api';
+import { KeyedLocations, LocationDiscoveries } from './map/KeyedLocations';
 import { GearLightMarkers } from './map/GearLightMarkers';
 import { GearLightPanel } from './map/GearLightPanel';
 import CharacterSheetViewerModal from '@/components/character/CharacterSheetViewerModal';
@@ -152,6 +153,7 @@ import { preparingHoldsBack } from '@/components/campaign/PreparingBanner';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { canDraw, canEraseDrawing, drawingSentTo } from '@/utils/drawingRules';
 import HeldTokenBar from '@/components/campaign/HeldTokenBar';
+import CreatureReferences, { type CreatureReferenceActions } from './map/CreatureReferences';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
 import MapMenuRows from '@/components/campaign/MapMenuRows';
 import { flipOntoScreen } from '@/components/ui/menu';
@@ -164,7 +166,8 @@ import ActionSheet, { headedMenu, type SheetEdge } from '@/components/campaign/c
 import { TokenSheetPicture, tokenSheetLine } from '@/components/campaign/compact/tokenSheetHeader';
 import { anyMenuShown, menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
 import '@/styles/spirit-effects.css';
-import { mapImageState, pictureFor, PICTURE_DECODE_WAIT_MS, type LoadedPicture } from './map/mapImageState';
+import { isPlayerTerrain, mapImageState, pictureFor, PICTURE_DECODE_WAIT_MS, type LoadedPicture } from './map/mapImageState';
+import { useLivePlayerPreview } from './map/useLivePlayerPreview';
 import { useTokenImages } from './map/useTokenImages';
 import { useTopBand, underBand, belowBand, useMeasuredBottom, useMeasuredHeight, BAND_GAP } from './map/toolbarLayout';
 import { playedGameSystem } from '@/constants/game-systems';
@@ -219,16 +222,18 @@ type GmTool =
   | { kind: 'light'; mode: NonNullable<LightToolMode> };
 
 interface MapCanvasProps {
+  referenceActions?: React.RefObject<CreatureReferenceActions | null>;
+  onReferenceMap?: (mapId: string | null) => void;
   onEditToken?: (token: Token) => void;
   /** The ? key: the page shows the keyboard shortcuts window, which it holds. */
   onShowShortcuts?: () => void;
 }
 
-export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasProps) {
+export default function MapCanvas({ onEditToken, onShowShortcuts, referenceActions, onReferenceMap }: MapCanvasProps) {
   // `currentMap` here is the map this page shows (viewedMap): the table's,
   // or one the GM is preparing. Every emit, request and filter below is for
   // it; the table's own map is the context's to follow (receiveTableMap).
-  const { viewedMap: currentMap, isPreparing, receiveTableMap, updateMap, registerViewedMapGuard, userRole, campaign, updateCampaignSpiritLayer, gmViewBothPlanes, playerSpiritVisible, setPlayerSpiritVisible, activeVibeEffect, updateVibe, activeAtmosphereEffect } = useCampaign();
+  const { viewedMap: currentMap, isPreparing, openToPrepare, upsertCampaignMap, receiveTableMap, updateMap, registerViewedMapGuard, userRole, campaign, updateCampaignSpiritLayer, gmViewBothPlanes, playerSpiritVisible, setPlayerSpiritVisible, activeVibeEffect, updateVibe, activeAtmosphereEffect } = useCampaign();
   const characterHpCache = useCharacterHp();
   // Live token state comes from the game store, not the campaign context —
   // socket handlers write there directly (outside React), and this
@@ -321,7 +326,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   // Token state
   // Token pictures by token id, as they load (map/useTokenImages.ts).
-  const tokenImages = useTokenImages(tokens);
+
+  const pickupRevision = useRef<string | undefined>(undefined);
   const [draggedToken, setDraggedToken] = useState<Token | null>(null);
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null);
   /**
@@ -420,7 +426,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   // Character sheet viewer state
   // The sheet opened from a token's menu, with the token it was opened from.
+  const internalReferences = useRef<CreatureReferenceActions>(null);
+  const creatureReferenceActions = referenceActions ?? internalReferences;
   const [gearFocus, setGearFocus] = useState<string>();
+  const [gearSection, setGearSection] = useState<'supplies' | 'sources'>('supplies');
   const [gearToken, setGearToken] = useState<string | null>(null);
   const [viewingSheet, setViewingSheet] = useState<{ character: Character; tokenId: string } | null>(null);
 
@@ -527,6 +536,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const refuseMapEdit = useCallback((message: string) => showToast(message, 'error'), [showToast]);
   /** GM "Preview player view" toggle — when true, GM sees lighting as players do. */
   const [gmPreviewPlayerView, setGmPreviewPlayerView] = useState(false);
+  const referenceMapId = isGM && !gmPreviewPlayerView ? currentMap?.id ?? null : null;
+  useEffect(() => {
+    onReferenceMap?.(referenceMapId);
+    return () => onReferenceMap?.(null);
+  }, [onReferenceMap, referenceMapId]);
   const [previewSelection, setPreviewSelection] = useState<PreviewSelection | null>(null);
 
   // Player Preview: the GM's canvas drawn through chosen eyes, a player's, one
@@ -560,6 +574,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     () => previewPlane(previewViewer, tokens, campaign?.spiritLayerEnabled ?? false),
     [previewViewer, tokens, campaign?.spiritLayerEnabled]
   );
+  const livePreview = previewing && currentMap?.regionalPreview === true;
   const previewOwn = useMemo(() => previewOwnFor(previewViewer, previewedPlane), [previewViewer, previewedPlane]);
   // Whose tokens the preview shows whole; differs from sight only for the party.
   const previewControls = useMemo(() => previewControlsFor(previewViewer), [previewViewer]);
@@ -601,6 +616,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [lightFocus, setLightFocus] = useState<LightFocus | null>(null);
   const currentLightMap = useRef(currentMap?.id);
   currentLightMap.current = currentMap?.id;
+  const liveInputs = useMemo(() => ({ tokens, wallSegments, lightSources, effectiveFogState }),
+    [tokens, wallSegments, lightSources, effectiveFogState]);
+  const projection = useLivePlayerPreview(livePreview ? currentMap : null, previewViewer, joinedEpoch, liveInputs);
+  const tokenImages = useTokenImages(livePreview ? projection?.tokens ?? [] : tokens);
   const geometryLights = useManagedLightGeometry(lightSources, tokens, currentMap, isGM, previewing ? (previewedPlane === 'spirit' ? 'spirit' : 'token') : null);
   const lightSourcesRef = useRef<LightSource[]>([]);
   useEffect(() => { lightSourcesRef.current = lightSources; }, [lightSources]);
@@ -787,7 +806,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const paintOffered = paint.offered;
   // What the map's picture is drawn from: the picture being painted while
   // there is one for this map, else the picture as loaded.
-  const terrainSource: CanvasImageSource | null = paint.source ?? mapImage;
+  const terrainSource: CanvasImageSource | null = livePreview ? projection?.picture ?? null : paint.source ?? mapImage;
   const mapShown = terrainSource !== null;
   // While a picture is being painted it is the map's picture on screen: no
   // notice of a picture missing, loading or failed covers it.
@@ -1308,6 +1327,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The table's map, which this page shows with its tokens unless the
       // GM is preparing another here; then only the table's map follows.
       if (!receiveTableMap(mapData)) return;
+      if (isPlayerTerrain(mapData.imageUrl)) resetWallHistory(mapData.wallSegments ?? []);
       if (Array.isArray(mapData.lights)) setLightSources(mapData.lights);
       letGoIfGone(mapData.id, (tokenId) => (mapData.tokens ?? []).some((t) => t.id === tokenId));
 
@@ -1331,7 +1351,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     return () => {
       socket.off('map.changed', handleMapChanged);
     };
-  }, [socket, receiveTableMap, setPlayerSpiritVisible, playEtherealTransition, tokenTurns]);
+  }, [socket, receiveTableMap, resetWallHistory, setPlayerSpiritVisible, playEtherealTransition, tokenTurns]);
 
   // ============================================
   // Spirit Layer WebSocket Listeners
@@ -1829,7 +1849,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           isRevealed: (cell: number) => effectiveRevealedCells.has(cell),
         }
       : null;
-    if (!currentMap || !lightingEnabled || isGM) return { role: userRole, lightingEnabled, canSee: () => true, fog };
+    if (!currentMap || !lightingEnabled || isGM || isPlayerTerrain(currentMap.imageUrl)) return { role: userRole, lightingEnabled, canSee: () => true, fog };
     const viewport: Viewport = {
       zoom: mapControls.zoom,
       panOffset: mapControls.panOffset,
@@ -1842,6 +1862,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   // Doors with no wall, fog or light tool up (map/tools/useDoorTool.ts).
   const { tool: doorTool, doorAt, setDoorType, hoveredDoorId, setHoveredDoorId } = useDoorTool({
+    commandRevision: currentMap?.commandRevision,
     mapId: currentMap?.id, wallSegments, doorViewer, zoom: mapControls.zoom,
     wallMode, fogMode, lightMode, holdingToken: draggedToken !== null,
     tokenTakesClick: ({ gridCoords }) => draggedToken !== null || getMovableTokenAtPosition(gridCoords.x, gridCoords.y) !== null,
@@ -1863,6 +1884,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     clearLayer(ctx);
 
     // If no map, show empty state, in CSS pixels at the centre
+    if (livePreview && !terrainSource) return;
     if (!currentMap || !terrainSource) {
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1898,9 +1920,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // 1. Map image (Material Plane), or the picture being painted. Paint
       //    shows the material plane, without the GM's fog and the spirit
       //    layer, so what is painted is what is seen.
+      if (livePreview || isPlayerTerrain(currentMap.imageUrl)) {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, currentMap.width * currentMap.gridSize, currentMap.height * currentMap.gridSize);
+      }
       drawMapImage(ctx, {
         mapImage: terrainSource,
-        spiritActive: spiritActive && !paint.on,
+        spiritActive: spiritActive && !paint.on && !livePreview,
         isGM: renderIsGM,
         gmViewBothPlanes,
       }, viewport);
@@ -1936,7 +1962,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       }
 
       // 4. Spirit layer image (the Ethereal Plane)
-      if (spiritLayerImage && !paint.on) {
+      if (spiritLayerImage && !paint.on && !livePreview) {
         drawSpiritLayer(ctx, {
           spiritLayerImage,
           spiritLayerOpacity,
@@ -1947,7 +1973,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         }, viewport);
       }
     });
-  }, [currentMap, terrainSource, paint.on, mapControls.panOffset, mapControls.zoom, dpr, userRole, campaign?.spiritLayerEnabled, playerSpiritVisible, gmViewBothPlanes, showGrid, gridColor, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, isGM, revealOpacityRef, canvasSize.width, canvasSize.height, mapDrawings.drawings, drawingCache]);
+  }, [livePreview, currentMap, terrainSource, paint.on, mapControls.panOffset, mapControls.zoom, dpr, userRole, campaign?.spiritLayerEnabled, playerSpiritVisible, gmViewBothPlanes, showGrid, gridColor, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, isGM, revealOpacityRef, canvasSize.width, canvasSize.height, mapDrawings.drawings, drawingCache]);
 
   /**
    * Draw the TOKENS layer (middle canvas): every token + the drag ghost.
@@ -1977,8 +2003,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // In Player Preview only the tokens that player would have are drawn:
       // their own, and what the visibility rule says they see. Hidden and
       // off-plane tokens, which the server never sends a player, are dropped.
-      let drawn = tokens;
-      if (previewing) {
+      let drawn = livePreview ? projection?.tokens ?? [] : tokens;
+      if (previewing && !livePreview) {
         const rule = (currentMap.lightingEnabled ?? false) ? ruleFor(tokens.filter(viewerOwn), viewport) : null;
         drawn = previewTokens(tokens, viewerOwn, previewControls, rule?.canSee ?? null, viewport, previewedPlane);
       }
@@ -2016,7 +2042,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         selectedTokenId,
       }, viewport);
     });
-  }, [currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, heldAt, draggedToken, dragOffset, carrierSquare, hoverToken, viewerRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, characterHpCache, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, isGM, previewControls]);
+  }, [livePreview, projection, currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, heldAt, draggedToken, dragOffset, carrierSquare, hoverToken, viewerRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, characterHpCache, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, isGM, previewControls]);
 
   /**
    * Draw the OVERLAY layer (top canvas): dynamic-lighting darkness, GM light
@@ -2056,7 +2082,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         // Whether this viewer can make out a point, by the shared visibility rule.
         // Everything is seen until lighting says otherwise.
         let canSee: (x: number, y: number) => boolean = () => true;
-        if (lightingEnabled && !renderIsGM) {
+        if (lightingEnabled && !renderIsGM && !livePreview && !isPlayerTerrain(currentMap.imageUrl)) {
           const rule = ruleFor(tokens.filter(viewerOwn), viewport);
           canSee = rule.canSee;
           drawDynamicLighting(ctx, {
@@ -2116,7 +2142,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         // 8. Wall segments — GM sees all (+ endpoint nodes while a wall tool is
         //    active); players see doors (LOS-filtered under dynamic lighting)
         drawWalls(ctx, {
-          wallSegments,
+          wallSegments: livePreview ? projection?.doors ?? [] : wallSegments,
           isGM: renderIsGM,
           wallColor,
           hoveredWallId,
@@ -2285,7 +2311,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         drawPings(ctx, { pings, now: Date.now(), reducedMotion: prefersReducedMotion }, viewport);
       }
     });
-  }, [currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, campaign?.gameSystem, tokens, geometryLights, selectedLightId, lightMode, wallSegments, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, hoverCoords, fogMode, isGM, fogState, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, socket, fogDragCurrent, wallMarquee, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes]);
+  }, [livePreview, projection, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, campaign?.gameSystem, tokens, geometryLights, selectedLightId, lightMode, wallSegments, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, hoverCoords, fogMode, isGM, fogState, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, socket, fogDragCurrent, wallMarquee, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes]);
 
   // ── Layer draw dispatch + dirty-flag scheduling ──────────
   // A single rAF coalesces every repaint request; only the dirty layers
@@ -2302,7 +2328,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // every layer.
   useEffect(() => {
     markDirty('terrain', 'tokens', 'overlay');
-  }, [markDirty, mapControls.zoom, mapControls.panOffset, canvasSize, currentMap, terrainSource]);
+  }, [markDirty, mapControls.zoom, mapControls.panOffset, canvasSize, currentMap, terrainSource, projection]);
 
   // Terrain-only content.
   useEffect(() => {
@@ -2378,6 +2404,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    */
   const drawnTokens = useMemo((): Token[] => {
     if (!currentMap) return [];
+    if (livePreview) return projection?.tokens ?? [];
     if (!previewing) return tokens.filter((t) => isTokenVisibleTo(t, tokenView));
     const viewport: Viewport = {
       zoom: mapControls.zoom,
@@ -2396,7 +2423,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       mapWidth: currentMap.width,
       mapHeight: currentMap.height,
     }));
-  }, [currentMap, previewing, tokens, tokenView, mapControls.zoom, mapControls.panOffset, ruleFor, viewerOwn, previewControls, previewedPlane, viewerRevealed, gmShowSpiritTokens]);
+  }, [livePreview, projection, currentMap, previewing, tokens, tokenView, mapControls.zoom, mapControls.panOffset, ruleFor, viewerOwn, previewControls, previewedPlane, viewerRevealed, gmShowSpiritTokens]);
   const drawnIds = useMemo(() => new Set(drawnTokens.map((t) => t.id)), [drawnTokens]);
 
   /**
@@ -2560,13 +2587,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         const pickUp: TokenMoveStartEvent = { tokenId: token.id, mapId: currentMap.id };
         socket!.emitTokenMoveStart(pickUp);
       }
+      const commandRevision = start ? currentMap.commandRevision : pickupRevision.current;
       const event: TokenMoveEndEvent = {
+        ...(commandRevision && { commandRevision }),
         tokenId: token.id,
         mapId: currentMap.id,
         x: square.x,
         y: square.y,
       };
-      if (!start && currentMap.wallsBlockMovement && userRole !== 'GM') event.path = movementPath.current;
+      if (!start && (currentMap.explorePaths || (currentMap.wallsBlockMovement && userRole !== 'GM'))) event.path = movementPath.current;
       socket!.emitTokenMoveEnd(event);
     } else {
       console.warn('⚠️ Cannot emit token.move.end - socket not connected');
@@ -2628,6 +2657,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           heldOnMapRef.current = currentMap.id;
           heldIdRef.current = token.id;
           const offset = { x: gridCoords.x - token.position.x, y: gridCoords.y - token.position.y };
+          pickupRevision.current = currentMap.commandRevision;
           setDraggedToken(token);
           setDragOffset(offset);
           setCarrierSquare(null);
@@ -2716,7 +2746,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               x: square.x,
               y: square.y,
             };
-            if (currentMap.wallsBlockMovement && userRole !== 'GM') {
+            if (currentMap.explorePaths || (currentMap.wallsBlockMovement && userRole !== 'GM')) {
               const path = movementPath.current;
               const previous = path[path.length - 1];
               // Keep a bounded list. A 65th point tells the server to refuse
@@ -3622,7 +3652,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * before each runs, but for the turns, which keep it open.
    */
   const tokenMenuActions: TokenMenuActions = {
-    gearLights: token => { setGearFocus(undefined); setGearToken(token.id); },
+    inspectCreature: previewing ? undefined : token => {
+      if (!creatureReferenceActions.current?.open(token.id)) showToast('Close a creature reference before opening another.', 'info');
+    },
+    gearLights: (token, section) => { setGearSection(section); setGearFocus(undefined); setGearToken(token.id); },
     viewSheet: async (token) => {
       if (!token.characterId) return;
       try {
@@ -4394,6 +4427,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
+      {isGM && !gmPreviewPlayerView && currentMap && <CreatureReferences actionsRef={creatureReferenceActions} key={'creature-references-' + currentMap.id} tokens={tokens}
+        hoveredId={hoverCoords ? hoverToken?.id : undefined} selectedId={selectedToken?.id}
+        system={playedGameSystem(campaign?.gameSystem) ?? null} onEdit={onEditToken}
+        onRoll={(token, at) => setNpcRollPicker({ tokenId: token.id, at })} />}
       {/* Three stacked canvases. The vibe CSS filter is applied to
           the wrapper so it tints the composite of all three, matching the old
           single-canvas behaviour. The layout effect above sizes them at the
@@ -4655,6 +4692,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             </div>
           )}
 
+          {userRole === 'PLAYER' && campaign && <a className="rounded px-2 py-1 text-sm underline" href={`/campaigns/${campaign.id}/my-sight`} target="_blank" rel="noopener noreferrer">My sight</a>}
           {/* GM-only: toggle spirit layer token visibility */}
           {userRole === 'GM' && (
             <div className="flex items-center gap-2">
@@ -4819,6 +4857,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             }}
           />
           <GmLightControls
+            regionMap={campaign && { campaignId:campaign.id, id:currentMap.id, width:currentMap.width, height:currentMap.height, image:currentMap.baseLayerUrl || currentMap.imageUrl, daylight:currentMap.globalIllumination ?? true, lightingEnabled:currentMap.lightingEnabled ?? false } || undefined}
             lightMode={lightMode}
             onLightModeChange={(mode) => {
               setLightMode(mode);
@@ -4835,6 +4874,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             openManagement={lightFocus?.mapId === currentMap.id ? lightFocus : null}
             management={campaign && !previewing && <ManagedLightControls
               key={currentMap.id}
+              campaignId={campaign.id}
               lights={lightSources}
               tokens={tokens}
               defaults={lightPlacementDefaults}
@@ -5182,6 +5222,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         </div>
       )}
 
+      {campaign && currentMap && isGM && !previewing && user && <KeyedLocations key={user.id+currentMap.id} viewerId={user.id} mapTokens={tokens}
+        onPrepareScene={async id => {
+          const {map} = await api.getMap(campaign.id,id);
+          upsertCampaignMap(map);
+          await openToPrepare(id);
+        }}
+        campaignId={campaign.id} mapId={currentMap.id} zoom={mapControls.zoom} pan={mapControls.panOffset}
+        gridSize={currentMap.gridSize} mapHeight={currentMap.height} gameSystem={campaign.gameSystem}
+        onPlaced={async () => { const map = await mapService.getMap(campaign.id, currentMap.id); updateMap(map.id, map); }} />}
+      {campaign && currentMap && !isGM && user && <LocationDiscoveries viewerId={user.id} key={user.id+currentMap.id} campaignId={campaign.id} mapId={currentMap.id} />}
+
       {/* Image Loading State */}
       {markerHolder && user && campaign && currentMap && <GearLightMarkers actorId={user.id} campaign={campaign.id} map={currentMap.id}
         token={markerHolder} height={currentMap.height} gridSize={currentMap.gridSize} zoom={mapControls.zoom}
@@ -5392,7 +5443,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         );
       })()}
 
-      {gearToken && user && campaign && currentMap && tokens.some(t => t.id === gearToken && tokenMenuView(t).mayUseGearLights) && <GearLightPanel actorId={user.id} key={gearToken + currentMap.id} tokenId={gearToken} initialSourceId={gearFocus} campaignId={campaign.id}
+      {gearToken && user && campaign && currentMap && tokens.some(t => t.id === gearToken && tokenMenuView(t).mayUseGearLights) && <GearLightPanel actorId={user.id} key={gearToken + currentMap.id} tokenId={gearToken} initialSourceId={gearFocus} initialSection={gearSection} campaignId={campaign.id}
         mapId={currentMap.id} gm={isGM} close={() => setGearToken(null)} />}
 
       {/* Character Sheet Viewer (opened from token context menu) */}
@@ -5443,7 +5494,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       )}
 
       {/* NPC Roll Picker (GM-only, opened from token context menu) */}
-      {npcRollPicker && (() => {
+      {isGM && !gmPreviewPlayerView && npcRollPicker && (() => {
         const npcToken = tokens.find((t) => t.id === npcRollPicker.tokenId);
         if (!npcToken) return null;
         return (

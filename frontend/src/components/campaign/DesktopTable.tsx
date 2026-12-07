@@ -14,6 +14,7 @@
 // ============================================
 
 import { useState } from 'react';
+import { toggleAtmosphereMute, useAtmosphereMute } from '@/hooks/useAtmosphereMute';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
 import {
   ArrowLeft,
@@ -22,7 +23,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
-  PanelRightOpen, Settings, BookOpen, Keyboard } from 'lucide-react';
+  PanelRightOpen, Volume2, VolumeX, Settings, BookOpen, Keyboard } from 'lucide-react';
 import {
   Group,
   Panel,
@@ -63,6 +64,8 @@ export default function DesktopTable({
   onOpenDocuments,
   onOpenShortcuts,
 }: DesktopTableProps) {
+  const muted = useAtmosphereMute();
+  const soundLabel = muted ? 'Unmute sound on this device' : 'Mute sound on this device';
   const leavePage = useLeavePage();
   const { userRole } = useCampaign();
   const mapSlot = useTableSlot('map');
@@ -152,6 +155,10 @@ export default function DesktopTable({
               </span>
             </div>
           )}
+
+          <Tooltip content={soundLabel} side="bottom">
+            <Button variant="ghost" iconOnly icon={muted ? VolumeX : Volume2} aria-label={soundLabel} onClick={toggleAtmosphereMute} />
+          </Tooltip>
 
           {/* GM tools — grouped icon toolbar */}
           {userRole === 'GM' && (

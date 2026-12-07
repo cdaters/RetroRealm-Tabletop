@@ -7,8 +7,10 @@ import { managedLights } from '../utils/mapLights';
 export const NO_LIGHT_CLOCKS: ReadonlyMap<string, LightClockSnapshot> = new Map();
 
 export function clockSnapshot(clock: LightClock, serverTime: number): LightClockSnapshot {
-  const { id, deadline, remainingMs, revision, shared } = clock;
-  return { id, deadline: deadline?.getTime() ?? null, remainingMs, revision, shared, serverTime };
+  const { id, deadline, remainingMs, remainingRounds, roundPaused, revision, shared } = clock;
+  return { id, deadline: deadline?.getTime() ?? null, remainingMs, revision, shared, serverTime,
+    ...(remainingRounds == null ? {} : { remainingRounds, roundPaused }),
+  };
 }
 
 /** One clock read per batch; legacy maps do not need the clock relation. */
@@ -38,7 +40,7 @@ export async function loadLightClocks(
 /** Reconciliation is safe on startup, after a delay, or across server processes. */
 export async function expireLightClocks(now = Date.now()): Promise<string[]> {
   const expired = await prisma.lightClock.updateManyAndReturn({
-    where: { deadline: { lte: new Date(now) } },
+    where: { remainingRounds: null, deadline: { lte: new Date(now) } },
     data: { deadline: null, remainingMs: 0, revision: { increment: 1 } },
     select: { id: true },
   });

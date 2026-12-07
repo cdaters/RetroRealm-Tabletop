@@ -108,3 +108,14 @@ describe('reviewed Shadowdark advancement', () => {
     expect(shadowdarkWeaponRoll({ ...source, damage: 'special' })).toBeUndefined();
   });
 });
+
+it('round-trips animal cargo and rejects incompatible mount and companion procedures', () => {
+  const mount = { characterName: 'Rill', travelAnimal: { kind: 'mount', handler: 'Moss',
+    manualSlots: 4, redSands: { strengthModifier: 2, load: 'ridden' } }, inventory: [{ name: 'Blanket', quantity: 1 }] };
+  expect(schema.parse(mount)).toEqual(mount);
+  for (const travelAnimal of [
+    { kind: 'mount', redSands: { strengthModifier: 2, load: 'ridden-wagon' } },
+    { kind: 'mount', manualSlots: -1 },
+    { kind: 'companion', redSands: { strengthModifier: 2, load: 'wagon' } },
+  ]) expect(schema.safeParse({ ...mount, travelAnimal }).success).toBe(false);
+});

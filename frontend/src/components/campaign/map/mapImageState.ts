@@ -47,5 +47,11 @@ export function pictureFor<T>(
   map: { id: string; imageUrl?: string | null } | null | undefined
 ): T | null {
   if (!loaded || !map?.imageUrl) return null;
+  if (isPlayerTerrain(map.imageUrl) || isPlayerTerrain(loaded.url)) return loaded.url === map.imageUrl ? loaded.image : null;
   return loaded.url === map.imageUrl || loaded.mapId === map.id ? loaded.image : null;
+}
+
+/** A player terrain address contains the scene identity and a fresh map version. */
+export function isPlayerTerrain(url?: string | null) {
+  return !!url && /^\/api\/campaigns\/[^/]+\/maps\/[^/]+\/terrain(?:\?|$)/.test(url);
 }

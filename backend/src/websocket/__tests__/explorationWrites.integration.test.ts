@@ -89,6 +89,35 @@ afterEach(() => {
 });
 
 describe('exploration:reveal', () => {
+  it('keeps earlier ordinary cells out of protected views and ignores queued ordinary updates', async () => {
+    const player = await server.connectAndAuth(playerCookie, campaignId);
+    try {
+      const first = new Promise<StateEvent>(resolve => player.once('exploration:state', resolve));
+      player.emit('exploration:reveal', { mapId, cells: [5] });
+      expect((await first).cells).toEqual([5]);
+      player.emit('exploration:reveal', { mapId, cells: [6] });
+      await prisma.map.update({ where: { id: mapId }, data: { protectedArtwork: true } });
+      player.emit('exploration:reveal', { mapId, cells: [7] });
+      const state = new Promise<StateEvent>(resolve => player.once('exploration:state', resolve));
+      player.emit('exploration:request', { mapId });
+      expect((await state).cells).toEqual([]);
+      await sleep(1300);
+      expect(await remembered()).toEqual([5]);
+
+      const rejoined = await server.connectAndAuth(playerCookie, campaignId);
+      try {
+        const reloaded = new Promise<StateEvent>(resolve => rejoined.once('exploration:state', resolve));
+        rejoined.emit('exploration:request', { mapId });
+        expect((await reloaded).cells).toEqual([]);
+      } finally {
+        rejoined.disconnect();
+      }
+    } finally {
+      player.disconnect();
+      await prisma.map.update({ where: { id: mapId }, data: { protectedArtwork: false } });
+    }
+  });
+
   it('writes a burst of reports once, the next a second later, and loses none of their cells', async () => {
     const player = await server.connectAndAuth(playerCookie, campaignId);
     const states: StateEvent[] = [];

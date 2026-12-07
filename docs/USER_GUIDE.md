@@ -5,7 +5,7 @@
 
 [Join a campaign](PLAYER_GUIDE.md#accepting-a-campaign-invitation) or [create one for your group](GM_GUIDE.md#creating-and-managing-campaigns). If you host the table, see [Deployment](DEPLOYMENT.md) for setup.
 
-Welcome to CozyVTT — your cozy, self-hosted virtual tabletop for adventuring with friends. Whether you're rolling dice across a dungeon crawl or weaving stories through the astral plane, CozyVTT keeps everyone at the same table, no matter where they are.
+RetroRealm Tabletop builds on CozyVTT. Use this guide to host a game, join a table and choose the tools your group wants to use.
 
 This guide covers everything you need to get started, from the setup wizard to advanced session features.
 
@@ -33,8 +33,6 @@ This guide covers everything you need to get started, from the setup wizard to a
 
 When you first navigate to your CozyVTT instance, you'll be greeted by the **Setup Wizard** — a short four-step process that creates the administrator account and configures the platform. Nobody else has an account until it is done, so run it before you share the address with anyone.
 
-*Screenshot pending — Setup wizard welcome screen.*
-
 **Step 1 — Welcome**
 Read the brief intro and click **Next** to begin. The whole process takes about two minutes.
 
@@ -48,8 +46,6 @@ Create the administrator account. This is the most powerful account on the platf
 - **Confirm Password** — The same password again
 - A live password strength meter gives you instant feedback as you type. It shows **Good** or **Strong** only for a password that meets every rule above, so a password it calls **Weak** or **Fair** will be refused
 
-*Screenshot pending — Admin account creation form with password strength indicator.*
-
 **Step 3 — System Configuration**
 Give your instance its identity:
 
@@ -57,8 +53,6 @@ Give your instance its identity:
 - **Enable Public Registration** — Tick it to let new users register themselves. For private groups, leave it unticked and create accounts manually from the Admin Panel
 
 Earlier versions also asked for a **Timezone** here and showed it under **Admin Panel → Settings**. Nothing ever used it, so it has been removed; times are shown in each person's own browser time zone, as they always were. An instance that saved one keeps it stored, unused.
-
-*Screenshot pending — System configuration step.*
 
 **Step 4 — Review**
 Double-check everything, then click **Complete Setup**. If anything looks wrong, use the **Back** button to correct it.
@@ -153,19 +147,13 @@ On RetroRealm Tabletop, **Characters** holds individual sheets. **Character Temp
 
 After logging in, the **Dashboard** is your home base. From here you can see everything happening across your campaigns at a glance.
 
-*Screenshot pending — Full dashboard view.*
-
 ### What's on the Dashboard
 
 **Quick Stats** — A summary row showing how many campaigns you're running, how many you're playing in, and how many are currently active.
 
 **Pending Invitations** — If a GM has invited you to a campaign, a banner appears here. You can accept (and choose which of your characters to bring) or decline.
 
-*Screenshot pending — Pending invitation banner.*
-
 **Your Campaigns** — A grid of campaign cards. Each card shows the campaign name, description, your role, and the current session status. Click any campaign card to jump right in.
-
-*Screenshot pending — Campaign card grid with status indicators.*
 
 **Notes From Campaigns You Have Left** — Shown only if you left a campaign, or a GM removed you from one, in which you kept personal notes or saved rolls. **Open** beside a campaign shows each note and your saved rolls, and **Download** in the window it opens saves them all as one Markdown file. They cannot be changed here. If the campaign is deleted, they are deleted with it.
 
@@ -192,8 +180,6 @@ Click **Create Campaign** and you're in. You'll be taken straight to the campaig
 
 The campaign page is your command center during play. On a computer, or a tablet held sideways, it's a three-column workspace (on a phone it has a layout of its own; see [The campaign page on a phone or tablet](#the-campaign-page-on-a-phone-or-tablet)):
 
-*Screenshot pending — Full campaign page layout with labeled panels.*
-
 - **Left Sidebar** — Campaign info, the campaign roster, and (for GMs) the token roster
 - **Center Canvas** — The battle map where tokens live and adventures happen
 - **Right Sidebar** — a tabbed panel with **Chat**, **Dice**, **Initiative**, **Notes** and **Session** (vibe, session controls and past sessions); a badge on the Chat tab shows unread messages while you're on another tab. When the panel is too narrow for every name, the tabs other than the open one show only their icon; point at one to see its name
@@ -207,8 +193,6 @@ You can **drag the dividers** between the columns to resize them, and collapse t
 ### The campaign page on a phone or tablet
 
 On a phone, on most tablets held upright and in a browser window narrower than 1,024 pixels, the campaign page shows the map across the whole screen, with a one-line header above it and a bar of buttons along the bottom. Nothing is left out: every panel and tool of the three-column layout is one or two taps away. The layout starts below 64 times the browser's text size, which is 1,024 pixels at the usual 16 and 1,280 at Chrome's **Large**. Every button, list and box on the map and in its sheets is at least 44 by 44 pixels.
-
-*Screenshot pending — The campaign page on a phone, with the Chat sheet open.*
 
 The header holds **Back to the dashboard** (the arrow), the campaign's name and the session's state (**Live**, **Paused** or **Inactive**). If the connection to the server drops, its state shows there too until it is back.
 
@@ -284,8 +268,6 @@ Maps are the battlegrounds, taverns, and dungeons your players will explore. Bef
 
 As the GM, click **Map Library** (the map icon) in the campaign header.
 
-*Screenshot pending — Map Library panel.*
-
 From here you can:
 - **Create Map** from an uploaded image in your asset library, or one you upload there with **Upload New**, which goes to your **Personal** library unless you choose **Campaign** (see [Adding Maps to Your Campaign](GM_GUIDE.md#adding-maps-to-your-campaign)); **Draw a map** in the same window, which starts a blank map of the size and colour you choose (see [Drawing a map](GM_GUIDE.md#drawing-a-map)); or **Import UVTT** from a mapping tool
 - **Set Active** to switch to a different map — this updates the view for all connected players immediately
@@ -322,8 +304,6 @@ Tokens represent characters, monsters, NPCs, and objects on the map.
 
 **Placing tokens:** Open the **Token Manager** (the crossed-swords icon in the header) to add, configure, and manage all tokens in your campaign. GMs can also place tokens directly from the **Creature Library** (see [GM Guide](GM_GUIDE.md#the-creature-library)).
 
-*Screenshot pending — Token Manager panel.*
-
 Each token has:
 - **Name** — Displayed on hover
 - **Image** — Choose from your asset library (TOKEN type assets), or leave blank for a colored-letter placeholder
@@ -356,8 +336,6 @@ Each token has:
 
 The **Characters** page (**Manage** beside **Your Characters** on the dashboard) shows all the characters you own across every campaign and game system.
 
-*Screenshot pending — Characters page grid view.*
-
 From here you can:
 - **Create a new character**
 - **Click a character** to read its sheet — **Edit** is on the sheet when you want to change something
@@ -370,15 +348,11 @@ One account can have up to 1,000 characters, copies included. Past that, creatin
 
 Click **Create Character** to open the character creation dialog. Choose your **Game System** first — this determines which character sheet you'll fill out.
 
-*Screenshot pending — New character dialog with game system selector.*
-
 Give the character a name and click **Create Character**. The dialog closes, **Character created successfully!** appears, and the new character is added to your Characters page. Choose **Edit Character** from its card's menu (**⋮**) to fill in the sheet in the **Character Editor**.
 
 ### The Character Editor
 
 The Character Editor is where you fill in every detail about your character — stats, skills, equipment, backstory, the works. What you see here depends on your game system. On a screen less than 640 pixels wide, or less than 500 pixels tall such as a phone turned sideways, a sheet and its editor take the whole screen.
-
-*Screenshot pending — Character editor with 5E sheet open.*
 
 Click **Save** to save your progress. A timestamp in the header shows when your character was last saved. If you try to leave with changes you haven't saved, you'll be asked to confirm first — that covers the back arrow and closing or reloading the browser tab. After a save, leaving is silent. Anything you type while a save is still going through stays in the editor, which then stays open with it, counted as unsaved, until you press **Save** again.
 
@@ -458,8 +432,6 @@ Covers all the 5E essentials:
 - Equipment, weapons, and inventory
 - Features, traits, and background info
 
-*Screenshot pending — 5E character sheet.*
-
 #### Fantasy d20 (ORC)
 
 The action-economy tactician's dream:
@@ -471,8 +443,6 @@ The action-economy tactician's dream:
 - Class DC worked out from the **Key Attribute** your class names and its proficiency. A new sheet has none chosen: its Class DC reads 10, the proficiency is greyed out, and nothing is saved for it until you choose one
 - Inventory with bulk tracking: ten light items make 1 Bulk, and you are encumbered only above 5 + Strength
 - Ancestry, background, and heritage
-
-*Screenshot pending — Fantasy d20 character sheet.*
 
 #### Horror d100
 
@@ -495,8 +465,6 @@ The read-only sheet shows the same things, and at the table a click on a charact
 
 **A character made before version 1.7.0** was converted when your instance was upgraded, when the sheet was rebuilt on the open d100 rules. Each characteristic was divided by 5, with APP becoming CHA; hit points and power points were worked out again, keeping the damage taken and the points spent; maximum Sanity was worked out from Knowledge (Blasphemous Lore), and current Sanity came down to it where it was higher; every skill the rebuilt sheet lists kept its value under the skill it became (Locksmith under Fine Manipulation, Psychology under Insight, Natural World under Knowledge (Natural History)); Art/Craft, Charm, Intimidate and Survival went under **Own Skills** where you had used them (a value other than the starting one, a specialisation, a note or a tick) and otherwise left the sheet; the Luck score became the Luck roll at five times POW; MOV became 10; and each filled box of the old Backstory tab became a note on the Story tab, as did the character's talents, its long-term insanity tick and the notes under Luck. Nothing was thrown away: at the bottom of the Story tab, **Original values** lists what the character held before, every old skill value and the old Sanity numbers among them. It is shown to the character's owner and the campaign's GM, and cannot be changed. A value the rebuilt sheet had no place for, such as a specialisation typed on a skill that takes none, is listed there under **Kept as written**, exactly as it was typed; copy it to where it belongs, for example into a note on the Story tab. Most characters have nothing under that heading, and then it is not shown. Check the character over, and set any value you want different.
 
-*Screenshot pending — Horror d100 character sheet.*
-
 #### Shadowdark RPG
 
 The local fork offers a dedicated blank sheet with ability modifiers, gear slots, currency, and spellcasting checks, plus custom creature stat blocks. See the [Shadowdark guide](SHADOWDARK.md).
@@ -508,8 +476,6 @@ Running a homebrew game or a system that doesn't have a dedicated sheet? The **F
 A Flexible sheet can hold up to 100 sections. A stats section holds up to 200 stats, a list or a table up to 1,000 rows, a table up to 50 columns, and a text section up to 100,000 characters.
 
 To put the sections, or the entries of a list, in another order, drag them up or down. With a mouse you can take hold of one anywhere but in a text box; on a phone or a tablet, take hold of the grip, the six dots at its left, so that a swipe anywhere else scrolls the sheet.
-
-*Screenshot pending — Flexible character sheet.*
 
 #### Unsupported system
 
@@ -528,8 +494,6 @@ Importing a campaign archive that names that system makes a campaign with no sys
 ## The Asset Library
 
 The Asset Library is where all your campaign media lives — maps, token images, ambient audio, and avatar images.
-
-*Screenshot pending — Asset Library grid view.*
 
 ### Asset Types
 
@@ -580,8 +544,6 @@ Use the **search bar** to find assets across your whole library, by part of a na
 Click any asset card to open its **detail panel** on the right, with its preview, description, tags and details. Tags cannot be changed after the upload. The panel also lets you move it to another library with **Move to…** and delete it, where you may: an asset you uploaded (one in a campaign's library while you are still in that campaign; if you do not run that campaign, only while nothing but your own characters, the tokens you control and your own documents use it, and otherwise it is the campaign's GM's to delete or move; just after an upgrade from a version before 1.6.0, deleting or moving one first checks up to 100 of the older documents of the campaign's other members for the pictures they show, and while some are left unchecked it is refused with a message saying so, for you to try again later; a document whose file is missing or cannot be read stays unchecked, and then only the campaign's GM can delete or move the asset), any asset in the library of a campaign you run as its GM, and any asset at all for a server admin. Only the person who uploaded an asset can move it to **Personal**, which is their own library. An avatar always stays in your personal library. Press **Escape**, click **Close** (the **×** at its top) or click outside the panel to close it.
 
 **Deleting an asset asks first, and warns you if it is still in use.** The first question names the asset. If a map, a token, a character, a character template, a creature, a token template, a campaign's ambient sound or the sound of one of a campaign's times of day still uses it, or a text or Markdown document can show it (one that names it by its address, written by someone in the campaign who can see the picture, or by its uploader), nothing is deleted yet: a second window lists where it is used, and the file is removed only if you choose **Delete anyway**. A deleted file cannot be brought back, and everything in that list is left without its picture or sound. You see names for the campaigns you run, your own characters and documents, global documents and shared character templates; anything else is only counted ("2 maps you cannot see"), so the list never reveals other people's campaigns. Documents work the same way from the Documents page. A note that shows a picture by its address is not checked. An administrator deleting a file from the **Assets** tab of the Admin Panel is asked the same two questions, and sees everything in the list by name, whoever's campaign it is in.
-
-*Screenshot pending — Asset detail panel.*
 
 ### Files with no owner, and leftover files (admins)
 
@@ -669,8 +631,6 @@ The campaign page reconnects by itself whenever the connection drops, however lo
 ### The Chat Panel
 
 The **Chat** panel on the right sidebar is how everyone communicates during a session.
-
-*Screenshot pending — Chat panel with example messages.*
 
 Type your message in the input field and press **Enter** to send (**Shift+Enter** starts a new line). The box grows as you type, up to six lines on a computer and four on a phone, then scrolls, and shrinks back once the message is sent. Messages show your display name and a timestamp. System notices, such as a session starting, pausing or ending, are a small centred line, so people's messages stand out. A message can be up to 2,000 characters; the count appears under the box as you get close.
 
@@ -826,13 +786,9 @@ The **Vibe Tracker**, in the **Session** tab, shows the time of day the GM has s
 
 It's your GM's way of setting the tone without breaking the narrative.
 
-*Screenshot pending — Vibe tracker showing the current period.*
-
 ### The Initiative Tracker
 
 The **Initiative** tab on the right sidebar shows the turn order as the GM adds combatants, who's active once combat starts, and HP for creatures whose HP bar the GM has turned on and for any creature token you control; your own character's hit points are on your sheet and roster card, not in the tracker. A creature the GM has hidden is not listed, nor one on a map the GM has not switched to, nor one on the other plane when the GM uses the spirit layer; one that is merely out of your sight is.
-
-*Screenshot pending — Initiative tracker panel during combat.*
 
 During your turn, you'll see your name highlighted. Use your token to move and the chat to narrate your actions!
 
@@ -860,15 +816,11 @@ The Spirit Layer is a second plane for the map, used for games where some charac
 
 If you are a player and the map has gone dark or your token has vanished, ask your GM whether the Spirit Layer is switched on — see [The Spirit Layer](GM_GUIDE.md#the-spirit-layer) in the GM guide.
 
-*Screenshot pending — Map with spirit layer overlay.*
-
 ### Ambient Atmosphere
 
 GMs can set ambient audio tracks and visual atmosphere effects from the Atmosphere panel. Six visual overlays are available — rain, mist, leaves, sparkles, snow, and wind. Players hear the audio and see the visual effects automatically when connected to an active session.
 
 The track your GM chooses is fetched by your own browser from the instance, which is why you can hear a track that lives in the GM's personal library. That access lasts as long as the track is playing and covers only that one track.
-
-*Screenshot pending — Atmosphere controls panel.*
 
 ### Dynamic Lighting
 
@@ -885,8 +837,6 @@ inside a closed room shows you nothing from outside it, and the creatures in
 there stay hidden until you can see in. Your token's **darkvision** governs how
 far you make things out in the dark; it does not stop you noticing a lit room
 across a courtyard once you have a clear line to it.
-
-*Screenshot pending — Map with dynamic lighting and bright/dim zones.*
 
 ### Appearance & Theming
 
@@ -908,8 +858,6 @@ Changes preview live as you configure them.
 ## Your Profile
 
 Click your avatar (the round picture at the top right of the dashboard) to reach your **Profile & Settings** page.
-
-*Screenshot pending — Profile page.*
 
 ### Updating Your Profile
 

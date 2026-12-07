@@ -1,5 +1,5 @@
 import type { FogState } from '../types/walls';
-import type { Lit, RulePolygon, Viewer } from './visibilityRule';
+import type { AmbientLight, Lit, RulePolygon, Viewer } from './visibilityRule';
 
 interface Raster {
   width: number;
@@ -19,14 +19,17 @@ function paint(
   circle?: { x: number; y: number; r: number },
 ) {
   const y = ((row + 0.5) * raster.mapHeight) / raster.height;
-  let left = 0,
-    right = raster.mapWidth;
+  const columnsPerUnit = raster.width / raster.mapWidth;
+  let firstCircleColumn = 0;
+  let afterCircleColumn = raster.width;
   if (circle) {
     const dy = y - circle.y;
     if (Math.abs(dy) > circle.r) return;
     const reach = Math.sqrt(circle.r * circle.r - dy * dy);
-    left = circle.x - reach;
-    right = circle.x + reach;
+    // A light includes points exactly at its radius, including a tangent
+    // at the top or bottom. A polygon's right edge is exclusive below.
+    firstCircleColumn = Math.ceil((circle.x - reach) * columnsPerUnit - 0.5);
+    afterCircleColumn = Math.floor((circle.x + reach) * columnsPerUnit - 0.5) + 1;
   }
   const hits: number[] = [];
   for (let i = 0, j = poly.points.length - 1; i < poly.points.length; j = i++) {
@@ -36,11 +39,8 @@ function paint(
   }
   hits.sort((a, b) => a - b);
   for (let i = 0; i + 1 < hits.length; i += 2) {
-    const start = Math.max(0, Math.ceil((Math.max(left, hits[i]) * raster.width) / raster.mapWidth - 0.5));
-    const end = Math.min(
-      raster.width,
-      Math.ceil((Math.min(right, hits[i + 1]) * raster.width) / raster.mapWidth - 0.5),
-    );
+    const start = Math.max(0, firstCircleColumn, Math.ceil(hits[i] * columnsPerUnit - 0.5));
+    const end = Math.min(raster.width, afterCircleColumn, Math.ceil(hits[i + 1] * columnsPerUnit - 0.5));
     if (end > start) target.fill(value, start, end);
   }
 }
@@ -49,11 +49,15 @@ export function tabletopMask(
   raster: Raster,
   viewers: Viewer[],
   lights: Lit[],
-  global: boolean,
+  ambient: AmbientLight,
   lighting: boolean,
   fogEnabled: boolean,
   fog: FogState | null,
 ) {
+  const uniformDaylight = ambient === true;
+  const regions = typeof ambient === 'boolean' ? [] : ambient.regions;
+  const defaultDaylight = typeof ambient === 'boolean' ? ambient : ambient.daylight;
+  const daylight = new Uint8Array(raster.width);
   const result = new Uint8Array(raster.width * raster.height);
   const sight = new Uint8Array(raster.width),
     dark = new Uint8Array(raster.width),
@@ -64,12 +68,14 @@ export function tabletopMask(
     dark.fill(0);
     light.fill(0);
     if (lighting) {
+      daylight.fill(defaultDaylight ? 1 : 0);
+      for (const region of regions) paint(daylight, y, raster, region, region.daylight ? 1 : 0);
       for (const v of viewers) {
         paint(sight, y, raster, v.sight, 1);
-        if (!global)
+        if (!uniformDaylight)
           paint(dark, y, raster, v.sight, 1, { x: v.cx, y: v.cy, r: Math.max(v.selfPx, v.darkvisionPx) });
       }
-      if (!global)
+      if (!uniformDaylight)
         for (const l of lights) {
           single.fill(0);
           paint(single, y, raster, l.reach, 1, { x: l.cx, y: l.cy, r: l.dimPx });
@@ -90,7 +96,7 @@ export function tabletopMask(
       result[y * raster.width + x] = !lighting
         ? 2
         : sight[x]
-          ? global
+          ? daylight[x]
             ? 2
             : Math.min(2, dark[x] + light[x])
           : 0;

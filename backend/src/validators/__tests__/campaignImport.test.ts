@@ -1,3 +1,4 @@
+import { ImportTokenSchema } from '../campaignImport';
 import { CampaignSettingsSchema, ImportMapSchema, CreatureTemplateSchema, TokenTemplateImportSchema } from '../campaignImport';
 import { prepareMap, ImportReport } from '../../services/campaignImportContent';
 
@@ -179,4 +180,11 @@ describe('TokenTemplateImportSchema allowlists', () => {
     expect(t.displayMode).toBeUndefined();
     expect(t.size).toBeUndefined();
   });
+});
+
+it('restores only the named token health preference from archive metadata', () => {
+  const metadata = ImportTokenSchema.shape.metadata;
+  expect(metadata.parse({ healthReportStyle: 'bar', internalValue: 17 })).toEqual({ healthReportStyle: 'bar' });
+  expect(metadata.parse({ healthReportStyle: 'unsupported', internalValue: 17 })).toBeUndefined();
+  expect(metadata.parse(undefined)).toBeUndefined();
 });

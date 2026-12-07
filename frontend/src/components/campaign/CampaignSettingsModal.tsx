@@ -1,3 +1,4 @@
+import PartyRecoveryPanel from './PartyRecoveryPanel';
 import ShadowdarkSourceSettings from './ShadowdarkSourceSettings';
 // ============================================
 // CampaignSettingsModal
@@ -125,6 +126,11 @@ export default function CampaignSettingsModal({
 
   // ── Export ────────────────────────────────────
   const [exporting, setExporting] = useState(false);
+  const [exportRooms, setExportRooms] = useState(false);
+  const [exportParty, setExportParty] = useState(false);
+  const [exportAwards, setExportAwards] = useState(false);
+  const [exportEncounters, setExportEncounters] = useState(false);
+  const [exportGroundLights, setExportGroundLights] = useState(false);
   const [exportIncludeAudio, setExportIncludeAudio] = useState(false);
 
   // ── Danger zone ──────────────────────────────
@@ -353,7 +359,7 @@ export default function CampaignSettingsModal({
       const safeName = campaign.name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50);
       const outcome = await api.downloadCampaignExport(
         campaign.id,
-        { includeAudio: exportIncludeAudio },
+        { includeAudio: exportIncludeAudio, ...(exportRooms && { includePrivateRooms: true }), ...(exportParty && { includeParty: true }), ...(exportAwards && { includeAwardHistory: true }), ...(exportEncounters && { includeEncounters: true }), ...(exportGroundLights && { includeDroppedLights: true }) },
         `${safeName}-export.cozyvtt`
       );
       if (outcome === 'saved') showToast('Campaign exported successfully', 'success');
@@ -530,7 +536,7 @@ export default function CampaignSettingsModal({
                 </div>
                 <p className="text-xs text-warm-gray">
                   Download a <span className="font-mono">.cozyvtt</span> archive containing maps, creatures,
-                  token templates, and all associated assets. Character data is not included for privacy.
+                  token templates, and all associated assets. Private party sheets require an explicit selection below.
                 </p>
 
                 <div className="flex items-center justify-between">
@@ -556,6 +562,25 @@ export default function CampaignSettingsModal({
                   </button>
                 </div>
 
+                <label className="block text-sm"><input type="checkbox" checked={exportRooms} onChange={e => setExportRooms(e.target.checked)} /> Include private keyed rooms, treasure and lighting plans
+                  <span className="block text-xs text-warm-gray">Includes secrets, linked documents and artwork, encounters, parcels, dropped magic items and award history. Previous discoveries return privately for review.</span>
+                </label>
+                {campaign?.gameSystem === 'SHADOWDARK' && <label className="block text-sm"><input type="checkbox" checked={exportParty}
+                  onChange={e => setExportParty(e.target.checked)} /> Include private party sheets and equipment
+                  <span className="block text-xs text-warm-gray">Anyone with this file can read sheet notes, inventory and hidden magical properties. Includes carried and ordinary dropped lights. The receiving GM assigns sheets after players join.</span>
+                </label>}
+                {campaign?.gameSystem === 'SHADOWDARK' && <label className="block text-sm"><input type="checkbox" checked={exportAwards}
+                  onChange={e => setExportAwards(e.target.checked)} /> Include treasure award history
+                  <span className="block text-xs text-warm-gray">Includes recipient names, coins, XP and awarded item names. Restoring a receipt keeps the record without issuing the award again.</span>
+                </label>}
+                <label className="block text-sm"><input type="checkbox" checked={exportEncounters}
+                  onChange={e => setExportEncounters(e.target.checked)} /> Include prepared encounters and placement history
+                  <span className="block text-xs text-warm-gray">Includes private GM notes and formations. A restored map remembers creatures already placed, even after removal.</span>
+                </label>
+                {campaign?.gameSystem === 'SHADOWDARK' && <label className="block text-sm"><input type="checkbox" checked={exportGroundLights}
+                  onChange={e => setExportGroundLights(e.target.checked)} /> Include dropped equipment lights
+                  <span className="block text-xs text-warm-gray">Includes their saved fuel, item notes and equipment definitions. Use the private party option for carried equipment.</span>
+                </label>}
                 <Button
                   type="button"
                   onClick={handleExport}
@@ -671,6 +696,7 @@ export default function CampaignSettingsModal({
           {/* ════ MEMBERS TAB ════ */}
           {activeTab === 'members' && (
             <div className="space-y-4">
+              {isGmViewer && campaign.gameSystem === 'SHADOWDARK' && <PartyRecoveryPanel key={campaign.id} campaignId={campaign.id} members={memberships} />}
               {/* Invite button */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-sm text-stone-gray">

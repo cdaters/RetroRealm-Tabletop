@@ -140,21 +140,56 @@ function Abilities({ sheet, update, onRoll, onControlledCheck }: {
   </Section>;
 }
 
+function AnimalCargo({ sheet, update }: { sheet: ShadowdarkCharacterData; update?: Patch }) {
+  const animal = sheet.travelAnimal;
+  const set = (travelAnimal: ShadowdarkCharacterData['travelAnimal']) => update?.({ travelAnimal });
+  if (!update && !animal) return null;
+  const rules = animal?.kind === 'mount' && animal.redSands;
+  return <div className="space-y-2">
+    {update ? <label className="block text-sm">Inventory belongs to
+      <select className={fieldClass} value={animal?.kind ?? 'character'} onChange={e => {
+        const kind = e.target.value;
+        set(kind === 'mount' || kind === 'companion' ? { kind, handler: animal?.handler, notes: animal?.notes, manualSlots: animal?.manualSlots } : undefined);
+      }}><option value="character">Character</option><option value="mount">Mount</option><option value="companion">Companion</option></select>
+    </label> : <p>{animal?.kind === 'mount' ? 'Mount cargo' : 'Companion inventory'}</p>}
+    {animal && <>
+      <TextValue label="Handler or rider" value={animal.handler} change={update && (handler => set({ ...animal, handler }))} />
+      {animal.kind === 'mount' && (update ? <label className="block text-sm"><input type="checkbox" checked={!!rules}
+        onChange={e => set({ ...animal, redSands: e.target.checked ? { load: 'led' } : undefined })} /> Use Red Sands mount rules</label>
+        : rules && <p>Red Sands mount rules</p>)}
+      {animal.kind === 'mount' && rules ? <>
+        <NumberValue label="Mount Strength modifier" min={-10} max={20} value={rules.strengthModifier}
+          change={update && (strengthModifier => set({ ...animal, redSands: { ...rules, strengthModifier } }))} />
+        {update ? <label className="block text-sm">Mount load<select className={fieldClass} value={rules.load}
+          onChange={e => set({ ...animal, redSands: { ...rules, load: e.target.value as typeof rules.load } })}>
+          <option value="led">Led without rider</option><option value="ridden">Carrying a rider</option><option value="wagon">Pulling a wagon</option>
+        </select></label> : <p>{ { led: 'Led without rider', ridden: 'Carrying a rider', wagon: 'Pulling a wagon' }[rules.load] }</p>}
+        {rules.load === 'wagon' && <p>Half movement while pulling the wagon.</p>}
+      </> : <NumberValue label="Cargo allowance in slots" value={animal.manualSlots} max={999} change={update && (manualSlots => set({ ...animal, manualSlots }))} />}
+      {animal.kind === 'companion' && (update ? <label className="block text-sm"><input type="checkbox" checked={!!animal.pcInjuryProcedure}
+        onChange={e => set({ ...animal, pcInjuryProcedure: e.target.checked })} /> Use the optional PC dying procedure at zero HP</label>
+        : animal.pcInjuryProcedure && <p>Uses the PC dying procedure at zero HP.</p>)}
+      <TextValue label="Animal training and procedures" max={SHEET_LONG_TEXT_MAX} multiline value={animal.notes} change={update && (notes => set({ ...animal, notes }))} />
+    </>}
+  </div>;
+}
+
 function Inventory({ sheet, update, picker }: { sheet: ShadowdarkCharacterData; update?: Patch; picker?: ReactNode }) {
-  const { used, capacity, coinSlots, rowSlots } = gearUse(sheet);
+  const { used, capacity, coinSlots, rowSlots, riderSlots } = gearUse(sheet);
   const rows = sheet.inventory ?? [];
   const change = update && ((inventory: typeof rows) => update({ inventory }));
   return <>
     <Section title="Gear and currency">
-      <p className={`text-sm font-semibold ${used > capacity ? 'text-warning-ink' : ''}`}>
-        {used} / {capacity} gear slots used{coinSlots > 0 && ` (${coinSlots} from coins)`}
+      <p className={`text-sm font-semibold ${capacity !== null && used > capacity ? 'text-warning-ink' : ''}`}>
+        {used} / {capacity ?? '—'} gear slots used{riderSlots > 0 && ' (10 for rider and carried gear)'}{coinSlots > 0 && ` (${coinSlots} from coins)`}
       </p>
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {COIN_TYPES.map(coin => <NumberValue key={coin} label={coin.toUpperCase()} value={sheet.coins?.[coin]}
           change={update && (value => update({ coins: { ...sheet.coins, [coin]: value } }))} />)}
       </div>
-      <NumberValue label="Gear capacity adjustment" value={sheet.gearCapacityBonus} min={-99} max={99}
-        change={update && (gearCapacityBonus => update({ gearCapacityBonus }))} />
+      <AnimalCargo sheet={sheet} update={update} />
+      {!sheet.travelAnimal && <NumberValue label="Gear capacity adjustment" value={sheet.gearCapacityBonus} min={-99} max={99}
+        change={update && (gearCapacityBonus => update({ gearCapacityBonus }))} />}
     </Section>
     <Section title="Inventory">
       {picker}
@@ -214,8 +249,10 @@ const featureSections = {
 } as const;
 type FeatureKey = keyof typeof featureSections;
 
-export function ShadowdarkFields({ sheet, section = 'inventory', update, onRoll, onControlledCheck, picker, building }: {
+export function ShadowdarkFields({ sheet, weaponBonuses, weaponRollsReady = true, section = 'inventory', update, onRoll, onControlledCheck, picker, building }: {
   sheet: ShadowdarkCharacterData;
+  weaponRollsReady?: boolean;
+  weaponBonuses?: Record<string, number>;
   building?: boolean;
   picker?: (category: ShadowdarkContentCategory) => ReactNode;
   section?: 'overview' | 'combat' | 'inventory' | 'features' | 'magic' | 'notes';
@@ -230,6 +267,8 @@ export function ShadowdarkFields({ sheet, section = 'inventory', update, onRoll,
   const threshold = shadowdarkXpThreshold(sheet.level);
   const carrying = recordedClass?.category === 'class' && recordedClass.name === sheet.characterClass && (sheet.level ?? 0) >= 1
     ? shadowdarkCarryingAdjustment(recordedClass.carryingAdjustment, sheet.stats?.con) : undefined;
+  const wornArmor = section === 'combat' ? sheet.inventory?.filter(row => row.equipped && (row.quantity ?? 1) > 0 &&
+    row.equipment?.definition.category === 'equipment' && ['armor', 'shield'].includes(row.equipment.definition.capability ?? '')) : undefined;
   const armor = section === 'combat' ? shadowdarkArmorClass(sheet.stats?.dex, sheet.inventory ?? []) : undefined;
   switch (section) {
     case 'overview': return <>
@@ -262,7 +301,7 @@ export function ShadowdarkFields({ sheet, section = 'inventory', update, onRoll,
         <NumberValue label="Maximum HP" value={sheet.hp?.maximum} change={update && (maximum => update({ hp: { ...sheet.hp, maximum } }))} />
         <NumberValue label="Armor Class" value={sheet.ac} change={update && (ac => update({ ac }))} />
       </div>
-      <ShadowdarkWeapons sheet={sheet} update={update} onRoll={onRoll} />
+      <ShadowdarkWeapons weaponBonuses={weaponBonuses} sheet={sheet} update={update} onRoll={weaponRollsReady ? onRoll : undefined} />
       {sheet.externalImport && <details><summary>Imported source record</summary><pre className="max-h-48 overflow-auto whitespace-pre-wrap">{sheet.externalImport.original}</pre></details>}
       {update && !building && <LevelReview key={sheet.level} sheet={sheet} update={update} />}
       <ShadowdarkHpReview key={[sheet.level, sheet.ancestry, sheet.characterClass].join('/')} sheet={sheet} update={update} />
@@ -277,17 +316,20 @@ export function ShadowdarkFields({ sheet, section = 'inventory', update, onRoll,
       </details>}
       {update && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sheet.luckToken ?? false}
         onChange={event => update({ luckToken: event.target.checked })} /> Holding a luck token</label>}
+      {!!wornArmor?.length && <div><h4 className="font-semibold">Equipped armor and shields</h4>
+          {wornArmor.map((row, index) => <p key={row.itemId ?? index}>{row.name || row.equipment?.definition.name}</p>)}</div>}
+      <h4 className="font-semibold">Manual combat record</h4>
       <div className={fields}>
         <TextValue label="Armor" value={sheet.armor} change={update && (armor => update({ armor }))} />
         <TextValue label="Shield" value={sheet.shield} change={update && (shield => update({ shield }))} />
       </div>
       <TextValue label="Weapons and combat notes" value={sheet.weapons} max={SHEET_LONG_TEXT_MAX} multiline
         change={update && (weapons => update({ weapons }))} />
-      {!update && !sheet.weapons && !sheet.armor && !sheet.shield && <EmptySection>No weapons or armor recorded in Combat.</EmptySection>}
+      {!update && !sheet.weapons && !sheet.armor && !sheet.shield && <EmptySection>No manual combat notes recorded.</EmptySection>}
     </Section>;
     case 'inventory': return <>
       <Inventory sheet={sheet} update={update} picker={picker?.('equipment')} />
-      {update && carrying !== undefined && <Section title="Class carrying adjustment">
+      {update && !sheet.travelAnimal && carrying !== undefined && <Section title="Class carrying adjustment">
         <p className="text-sm">Positive Constitution modifier · +{carrying}. Current adjustment · {sheet.gearCapacityBonus ?? 0}.</p>
         <Button type="button" size="sm" variant="secondary" disabled={sheet.gearCapacityBonus === carrying}
           onClick={() => update({ gearCapacityBonus: carrying })}>Use class adjustment</Button>

@@ -89,12 +89,12 @@ describe.each([
 });
 
 describe('an uploaded map picture', () => {
-  it('is still cached as unchanging, picture and thumbnail', async () => {
+  it('revalidates the picture and thumbnail because a later approval can protect them', async () => {
     const asset = await stored(['drawn-map']);
     for (const address of [`/api/assets/maps/${asset.id}`, `/api/assets/maps/${asset.id}/thumbnail`]) {
       const res = await gm.get(address);
       expect(res.status).toBe(200);
-      expect(res.headers['cache-control']).toBe('private, max-age=31536000, immutable');
+      expect(res.headers['cache-control']).toBe('private, no-cache');
     }
   });
 });

@@ -199,7 +199,24 @@ model PasswordResetToken {
 // CAMPAIGN MANAGEMENT
 // ============================================
 
+/// A GM review holds a private imported sheet until its destination is explicitly chosen.
+model PartyRecovery {
+  id         String @id
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  name       String
+  ownerSlot  Int
+  pending    Json?
+  decision   Json?
+
+  @@index([campaignId])
+}
+
 model Campaign {
+  musicEndsAt DateTime?
+  soundCues CampaignSoundCue[]
+  ambientVoices CampaignAmbientVoice[]
+  partyRecovery PartyRecovery[]
   id          String         @id @default(uuid())
   name        String
   description String?        @db.Text
@@ -207,6 +224,12 @@ model Campaign {
 
   // Game System
   gameSystem GameSystem?
+  soloGameMinute Int?
+  soloWorkspaceEnabled Boolean @default(false)
+  roundLights Boolean @default(false)
+  lightRound Int @default(0)
+  lightEncounter String?
+  lightEncounterRound Int @default(0)
 
   // Ownership
   ownerId String
@@ -247,8 +270,14 @@ model Campaign {
 
   // Relations
   tabletopDisplay    TabletopDisplay?
+  randomTables       CampaignRandomTables?
+  soloLuck           SoloLuck?
   memberships        CampaignMembership[]
   invitations        CampaignInvitation[]
+  awardedMagicItems   AwardedMagicItem[]
+  treasureAwards      TreasureAward[]
+  treasureParcels     TreasureParcel[]
+  encounterGroups    EncounterGroup[]
   maps               Map[]                @relation("CampaignMaps")
   lightClocks        LightClock[]
   lightCreations     LightCreation[]
@@ -268,6 +297,43 @@ model Campaign {
 
   @@index([ownerId])
   @@index([status])
+  @@index([musicEndsAt])
+}
+
+// One versioned library per campaign keeps cross-table references atomic.
+model CampaignRandomTables {
+  campaignId String   @id
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  revision   Int      @default(1)
+  document   Json
+}
+
+// Optional SoloDark party luck and its private audit trail.
+model SoloLuck {
+  campaignId  String           @id
+  campaign    Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  enabled     Boolean          @default(false)
+  revision    Int              @default(0)
+  balance     Int              @default(0)
+  party       String[]
+  starts      String[]
+  latestRoll  String?
+  events      SoloLuckEvent[]
+}
+
+model SoloLuckEvent {
+  campaignId String
+  luck       SoloLuck @relation(fields: [campaignId], references: [campaignId], onDelete: Cascade)
+  commandId  String
+  revision   Int
+  kind       String
+  actorId    String
+  input      Json
+  detail     Json
+  recordedAt DateTime @default(now())
+
+  @@id([campaignId, commandId])
+  @@unique([campaignId, revision])
 }
 
 // Dedicated display credentials never appear in ordinary campaign reads.
@@ -279,6 +345,7 @@ model TabletopDisplay {
 }
 
 model CampaignMembership {
+  pathHistories PathExploration[]
   id String @id @default(uuid())
 
   // Relationships
@@ -453,6 +520,7 @@ model CharacterHandoff {
 }
 
 model Character {
+  awardedMagicItems AwardedMagicItem[]
   handoff CharacterHandoff?
   gearLights GearLightItem[]
   id String @id @default(uuid())
@@ -529,6 +597,8 @@ model CharacterTemplate {
 // ============================================
 
 model Map {
+  soundscapes MapSoundscape[]
+  soundEmitters MapSoundEmitter[]
   id String @id @default(uuid())
 
   // Ownership
@@ -564,6 +634,7 @@ model Map {
   lightingEnabled Boolean @default(false) // Enable dynamic lighting/raycasting
   fogEnabled      Boolean @default(true)  // Manual fog of war on this map; off = players see the whole map
   globalIllumination Boolean @default(true) // Everything in line of sight is lit; off = lights and darkvision decide
+  protectedArtwork Boolean @default(false) // Once approved for personal lighting, raw artwork stays off member maps.
   explorationEnabled Boolean @default(true) // Players' explored areas are remembered (greyed in) on this map
   lights          Json    @default("[]") // Array of LightSource objects
 
@@ -573,11 +644,149 @@ model Map {
 
   // Relations
   activeCampaigns Campaign[] @relation("CurrentMap")
+  explorePaths Boolean @default(false)
+  explorationVersions Json @default("{}")
+  pathHistories PathExploration[]
   explorations    MapExploration[]
   gearLights      GearLightItem[]
   drawings        MapDrawing[]
+  encounterPlacements EncounterPlacement[]
+  collectionOrigins MapCollectionOrigin[]
+  locations       MapLocation[]
+  illuminationPlan MapIlluminationPlan?
 
   @@index([campaignId])
+}
+
+/// GM preparation. Map projections never include this relation by default.
+model MapIlluminationPlan {
+  mapId    String @id
+  map      Map    @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  revision Int    @default(0)
+  regions  Json   @default("[]")
+  // The display follows an approved copy while the GM edits the next draft.
+  presentationVersion Int  @default(0)
+  appliedRevision     Int?
+  appliedRegions      Json @default("[]")
+  includePersonalViews Boolean @default(false)
+}
+
+/// Private runtime state follows a physical award, independently of editable sheet JSON.
+model AwardedMagicItem {
+  itemId          String @id
+  campaignId      String
+  campaign        Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  characterId     String?
+  character       Character? @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  locationId      String?
+  location        MapLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  droppedInventory Json?
+  publicName      String
+  provenance      Json?
+  identifiedName  String
+  properties      String
+  identified      Boolean @default(false)
+  armorModifier   Int?
+  armorAfterIdentification Boolean @default(false)
+  maxCharges      Int?
+  remaining       Int?
+  recharge        String
+  requiresEquipped Boolean
+  consumable      Boolean
+  revision        Int @default(0)
+
+  @@index([campaignId, characterId])
+  @@index([campaignId, locationId])
+}
+
+/// Durable per-campaign receipts survive parcel edits and deletion.
+model TreasureAward {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  requestId  String
+  digest     String
+  summary    Json
+  createdAt  DateTime @default(now())
+
+  @@id([campaignId, requestId])
+  @@index([campaignId, createdAt])
+}
+
+/// Private encounter rewards. Links are removed when the room or encounter is deleted.
+model TreasureParcel {
+  id          String @id @default(uuid())
+  campaignId  String
+  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  locationId  String?
+  location    MapLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  encounterId String?
+  encounter   EncounterGroup? @relation(fields: [encounterId], references: [id], onDelete: SetNull)
+  name        String
+  contents    Json
+  revision    Int @default(0)
+
+  @@index([campaignId])
+}
+
+/// Source identity for a reusable collection resource copied onto a playable map.
+model MapCollectionOrigin {
+  mapId     String
+  map       Map    @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  kind      String
+  localId   String
+  namespace String
+  sourceId  String
+
+  @@id([mapId, kind, localId])
+  @@unique([mapId, kind, namespace, sourceId])
+}
+
+/// A reusable GM preparation record. Creature and token template references
+/// are resolved in the receiving campaign whenever the group is placed.
+model EncounterGroup {
+  id          String @id @default(uuid())
+  campaignId  String
+  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  name        String
+  description String
+  members     Json
+  treasureParcels TreasureParcel[]
+  keyedLocations MapLocation[]
+  revision    Int @default(0)
+
+  @@index([campaignId])
+}
+
+/// A retry must still be recognizable after tokens have moved or been deleted.
+model EncounterPlacement {
+  mapId     String
+  map       Map @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  requestId String
+  digest    String
+  tokenIds  Json
+
+  @@id([mapId, requestId])
+}
+
+/// Private room data lives outside the ordinary map projection.
+model MapLocation {
+  droppedMagicItems AwardedMagicItem[]
+  treasureParcels TreasureParcel[]
+  id        String @id @default(uuid())
+  mapId     String
+  map       Map    @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  encounterGroupId String?
+  encounterGroup EncounterGroup? @relation(fields: [encounterGroupId], references: [id], onDelete: SetNull)
+  number    Int
+  title     String
+  x         Float
+  y         Float
+  revision  Int    @default(0)
+  details   Json
+  recoveredDiscovery Json?
+  published Json?
+
+  @@unique([mapId, number])
 }
 
 /// A burn budget shared by one or more map sources. A running clock has a
@@ -588,6 +797,8 @@ model LightClock {
   campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   deadline    DateTime?
   remainingMs Int
+  remainingRounds Int?
+  roundPaused Boolean @default(false)
   revision    Int      @default(0)
   shared      Boolean  @default(false)
 
@@ -688,11 +899,28 @@ model MapExploration {
   @@index([mapId])
 }
 
+/// One bounded, packed terrain mask for each map, perspective and plane.
+model PathExploration {
+  mapId String
+  map Map @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  audience String
+  spirit Boolean
+  membershipId String?
+  membership CampaignMembership? @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  boundary String
+  pixels Bytes
+  @@id([mapId, audience, spirit])
+  @@index([membershipId])
+}
+
 // ============================================
 // ASSET LIBRARY
 // ============================================
 
 model Asset {
+  soundEmitters MapSoundEmitter[]
+  soundCues CampaignSoundCue[]
+  ambientVoices CampaignAmbientVoice[]
   id String @id @default(uuid())
 
   // Classification
@@ -986,4 +1214,83 @@ model ShadowdarkLibrary {
   id       Int    @id
   revision String
   manifest Json
+}
+
+// The campaign's four independent ambient channels. A new grant identifies each
+// playback run; a level or loop edit changes only the optimistic write revision.
+model CampaignAmbientVoice {
+  endsAt DateTime?
+  @@index([endsAt])
+  campaignId String
+  slot       Int
+  assetId    String
+  revision   String
+  grant      String
+  volume     Float
+  loop       Boolean
+  fadeMs     Int
+  positionMs Float
+  startedAt  DateTime?
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  asset      Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@id([campaignId, slot])
+  @@index([assetId])
+}
+
+/// Private map preparation. Only the listener projection may identify a playing stream to participants.
+model MapSoundEmitter {
+  mapId       String
+  sourceKey   String
+  name        String
+  assetId     String
+  column      Int
+  row         Int
+  radiusFeet  Float
+  zonePoints  Json?
+  spirit      Boolean
+  dampenWalls Boolean
+  volume      Float
+  loop        Boolean
+  enabled     Boolean @default(false)
+  windowSeconds Int
+  startedAt   DateTime?
+  revision    String
+  grant       String @unique
+  map         Map   @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  asset       Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@id([mapId, sourceKey])
+  @@index([assetId])
+}
+
+model CampaignSoundCue {
+  campaignId String
+  cueKey String
+  assetId String
+  name String
+  category String
+  tags String[] @default([])
+  favorite Boolean @default(false)
+  volume Float
+  windowSeconds Int
+  revision String
+  grant String? @unique
+  startedAt DateTime?
+  endsAt DateTime?
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@id([campaignId, cueKey])
+  @@index([assetId])
+}
+
+model MapSoundscape {
+  mapId String
+  sceneKey String
+  name String
+  revision String
+  mix Json
+  map Map @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  @@id([mapId, sceneKey])
 }

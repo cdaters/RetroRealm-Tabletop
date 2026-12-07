@@ -95,6 +95,36 @@ export const creatureDefinitionSchema = z.strictObject({
   traits: z.array(namedDetail).max(24).optional(), languages: name.optional(), senses: name.optional(),
 });
 
+// Kept outside character definitions so hidden identities never enter player catalog responses.
+export const magicPolicySchema = z.strictObject({
+  armorModifier: z.int().min(-3).max(3).refine(n => n !== 0).optional(),
+  armorAfterIdentification: z.boolean().optional(),
+  identifiedName: z.string().trim().min(1).max(160), maxCharges: z.int().min(1).max(999).nullable(),
+  recharge: z.string().trim().max(4000), requiresEquipped: z.boolean(), consumable: z.boolean(),
+}).refine(policy => !policy.recharge || policy.maxCharges !== null, 'Recharge instructions require finite charges.')
+  .refine(policy => !policy.armorAfterIdentification || policy.armorModifier !== undefined, 'Choose an armor adjustment before requiring identification.')
+  .refine(policy => !policy.consumable || policy.maxCharges === null, 'Choose a consumable or a charged item.');
+
+// Only the GM catalog can grant this adjustment. The base is a separate,
+// player-available equipment definition, resolved at award time.
+export const weaponEnhancementSchema = z.strictObject({
+  baseId: definitionId.refine(id => id.split(':')[1] === 'equipment', 'Choose an equipment definition.'),
+  baseRevision: version, bonus: z.int().min(1).max(3), afterIdentification: z.boolean().optional(),
+});
+
+// The six reviewed Core worn items set one score to 18. Wearing another
+// with the same effect never adds a second bonus.
+export const wornAbilitySchema = z.strictObject({
+  stat: z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha']), score: z.literal(18),
+  afterIdentification: z.boolean().optional(),
+});
+
+const magicItemDefinition = z.strictObject({
+  id: definitionId, revision: version, page: page.optional(), appearance: name, description: detail,
+  properties: detail, policy: magicPolicySchema, weaponEnhancement: weaponEnhancementSchema.optional(),
+  wornAbility: wornAbilitySchema.optional(),
+}).refine(item => !item.wornAbility || item.policy.requiresEquipped, 'A worn ability needs an equippable item.');
+
 // Generation tables belong to an optional pack supplement. Changing a price
 // or a table leaves existing character equipment definition revisions intact.
 const units = z.int().min(1).max(1000);
@@ -120,6 +150,7 @@ export const contentPackSchema = z.strictObject({
   sourceVersion: z.string().trim().min(1).max(40).optional(),
   generation: z.array(generationEntry).max(1024).optional(),
   definitions: z.array(definition).max(1024),
+  magicItems: z.array(magicItemDefinition).max(512).optional(),
   creatures: z.array(creatureDefinitionSchema).max(512).optional(),
 }).superRefine((pack, ctx) => {
   const ids = new Set(pack.definitions.map(d => d.id));
@@ -131,7 +162,7 @@ export const contentPackSchema = z.strictObject({
     }
     used.add(entry.id);
   }
-}).refine(pack => pack.definitions.length || pack.creatures?.length, 'A pack needs at least one definition');
+}).refine(pack => pack.definitions.length || pack.creatures?.length || pack.magicItems?.length, 'A pack needs at least one definition');
 
 export const contentManifestSchema = z.strictObject({
   schemaVersion: z.literal(1),

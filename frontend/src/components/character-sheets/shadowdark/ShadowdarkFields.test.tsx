@@ -71,3 +71,17 @@ it('keeps a custom title until the editor explicitly applies a title from the ma
   rerender(<ShadowdarkFields sheet={{ ...sheet, characterClass: 'Custom' }} section="overview" update={update} />);
   expect(screen.queryByRole('button', { name: /Use class title/ })).not.toBeInTheDocument();
 });
+
+it('keeps mount cargo separate and counts one rider or one wagon under the optional Red Sands rules', () => {
+  const inventory = [{ name: 'Feed', slots: 3 }];
+  const mount = { characterName: 'Pack horse', inventory, stats: { str: 18 }, gearCapacityBonus: 12 };
+  const { rerender } = render(<ShadowdarkFields sheet={{ ...mount, travelAnimal: { kind: 'mount',
+    redSands: { strengthModifier: 3, load: 'ridden' } } }} />);
+  expect(screen.getByText('13 / 15 gear slots used (10 for rider and carried gear)')).toBeInTheDocument();
+  rerender(<ShadowdarkFields sheet={{ ...mount, travelAnimal: { kind: 'mount', redSands: { strengthModifier: 3, load: 'wagon' } } }} />);
+  expect(screen.getByText('3 / 30 gear slots used')).toBeInTheDocument();
+  rerender(<ShadowdarkFields sheet={{ ...mount, travelAnimal: { kind: 'companion', manualSlots: 4 } }} />);
+  expect(screen.getByText('3 / 4 gear slots used')).toBeInTheDocument();
+  rerender(<ShadowdarkFields sheet={mount} />);
+  expect(screen.getByText('3 / 30 gear slots used')).toBeInTheDocument();
+});

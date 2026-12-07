@@ -38,6 +38,10 @@ backup has loaded, and then the same conversion, so a backup taken on an older
 release is brought up to the running version without a restart. If either step
 fails the restore reports it and asks for a backend restart, which runs both.
 
+### Existing one-shot recordings
+
+`20261206170000_audio_deadlines` runs automatically. It adds indexed end times to live music and ambient layers. Existing non-looping tracks that were playing receive a six-hour deadline based on their recorded start, where available. Paused and looping tracks keep their prior playback state. The server checks newly started one-shots against the recording duration.
+
 ## Manual Migration Commands
 
 If you need to run migrations manually, you can use these commands:
@@ -517,3 +521,11 @@ This command:
 
 The startup script (`scripts/start.sh`) uses `migrate deploy` to ensure safe, automatic migrations in production.
 Local Shadowdark support adds `SHADOWDARK` to the PostgreSQL `GameSystem` enum in `20261130190000_add_shadowdark`. The migration does not rewrite existing rows. See the [upgrade and rollback instructions](../docs/SHADOWDARK.md#upgrade-and-rollback).
+
+The additive `20261205220000_party_recovery` migration creates a campaign-owned table for GM review of imported Shadowdark sheets. Existing campaigns have no rows. Applying a decision in the same transaction as the inventory and map updates replaces the private snapshot with a retry receipt. Deleting the imported campaign removes its review records. Retain this table when rolling back the application to preserve pending reviews.
+
+The additive `20261205223000_private_discovery_draft` migration keeps recovered discovery text in a nullable field on its keyed location. Existing discoveries retain their visibility. An imported draft becomes visible to campaign members only after the destination GM reviews and shares it.
+
+`20261206093000_protected_map_artwork` marks maps already approved for personal sight for protected artwork delivery. Other maps keep their existing picture delivery. This migration runs automatically and preserves stored pictures, tokens and regional plans.
+
+`20261206110000_accepted_path_exploration` adds the off-by-default route setting, private terrain revision index and compressed per-perspective masks. Existing ordinary memory stays in its original table. To restore an older binary and schema together, use a matching pre-upgrade instance backup.

@@ -13,6 +13,7 @@
  *   both readers. Mutations still emit straight from here.
  */
 
+import GroupInitiativeControls from './GroupInitiativeControls';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId } from 'react';
 import {
   Swords,
@@ -527,7 +528,12 @@ function CombatantRow({
 // Main InitiativeTracker component
 // ---------------------------------------------------------------------------
 
-export default function InitiativeTracker() {
+export interface InitiativeReferenceProps {
+  referenceMapId?: string | null;
+  openReference?: (tokenId: string) => boolean;
+}
+
+export default function InitiativeTracker({ referenceMapId, openReference }: InitiativeReferenceProps = {}) {
   const { userRole, currentMap, viewedMap, campaign } = useCampaign();
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -604,6 +610,11 @@ export default function InitiativeTracker() {
       items.push({ kind: 'command', id: 'view-sheet', icon: Eye, label: 'View Character Sheet', run: () => { void openSheet(entry.tokenId); } });
     }
     const token = tokenOf(entry.tokenId);
+    if (token?.statBlock && offersCreatureRolls(token) && openReference && referenceMapId && mapOf(entry.tokenId) === referenceMapId) {
+      items.push({ kind: 'command', id: 'inspect-creature', icon: Eye, label: 'Inspect stat block', run: () => {
+        if (!openReference(token.id)) showToast('Close a creature reference or select the map containing this creature.', 'info');
+      } });
+    }
     if (token && (offersCharacterRolls(token) || offersCreatureRolls(token))) {
       items.push({
         kind: 'command', id: 'roll', icon: Dices, label: 'Roll...',
@@ -867,6 +878,9 @@ export default function InitiativeTracker() {
 
         {(compact || !collapsed) && (
           <div className="p-3 space-y-3">
+            {combatState.groupTurn && <p aria-live="polite" className="font-semibold text-accent-ink">
+              {combatState.groupTurn === 'party' ? 'Party turn' : 'Opposition turn'}
+            </p>}
             {/* Active turn banner */}
             {combatState.active && currentCombatant && (
               <div className="flex items-center gap-2 px-3 py-2 bg-warm-amber/10 border border-warm-amber/30 rounded-lg">
@@ -943,6 +957,13 @@ export default function InitiativeTracker() {
                 {/* Start / Next / End */}
                 {hasCombatants && (
                   <div className="flex gap-2">
+                    {campaign?.gameSystem === 'SHADOWDARK' && (!combatState.active || combatState.group) && socket && (
+                      <GroupInitiativeControls
+                        combat={combatState}
+                        start={input => socket.emitInitiativeStart(input)}
+                        advance={input => socket.emitInitiativeNext(input)}
+                      />
+                    )}
                     {!combatState.active ? (
                       <button
                         onClick={handleStart}
@@ -953,13 +974,13 @@ export default function InitiativeTracker() {
                       </button>
                     ) : (
                       <>
-                        <button
+                        {!combatState.group && <button
                           onClick={handleNext}
                           className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold bg-accent text-accent-text rounded-lg hover:bg-accent-hover transition-colors"
                         >
                           <SkipForward className="w-3.5 h-3.5" />
                           Next Turn
-                        </button>
+                        </button>}
                         <button
                           onClick={handleEnd}
                           className="flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold border border-danger/30 text-danger-ink rounded-lg hover:bg-danger/10 transition-colors"

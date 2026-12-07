@@ -64,7 +64,7 @@ CALLS = (
     (r"\.emit\(", r"\.emit\(\s*" + NAME),
     (r"\bbroadcastTo(?:Campaign|User)\(", r"broadcastTo(?:Campaign|User)\(\s*[^,]+,\s*" + NAME),
     (r"\bemitMoveToVisibleSockets\(", r"emitMoveToVisibleSockets\(\s*" + NAME),
-    (r"\b(?:emitToMapReaders|tellMapReaders)(?:As)?\(", r"(?:emitToMapReaders|tellMapReaders)(?:As)?\(\s*[^'\"()]*" + NAME),
+    (r"\b(?:emitToMapReaders|tellMapReaders)(?:As)?\(", r"(?:emitToMapReaders|tellMapReaders)(?:As)?\(\s*(?:getSocketInstance\(\)\s*,\s*)?[^'\"()]*" + NAME),
     # A whole state, sent to one socket so that only the newest waits for it
     # (websocket/outgoingQueue.ts): the socket first, then the event.
     (r"\bemitNewestState\(", r"emitNewestState\(\s*[^,()]+,\s*" + NAME),

@@ -1,3 +1,5 @@
+import { sendImageAsset } from '../utils/sendImageAsset';
+import { protectedSourcesFor, protectedSourceFields, pictureIds } from '../services/playerMapArtwork';
 import { Router, Response } from 'express';
 import type { NextFunction } from 'express';
 import type { Prisma } from '@prisma/client';
@@ -39,13 +41,12 @@ import { UpdateAssetScopeSchema } from '../validators/assetScope';
 import { removeAvatars, clearAvatarIfNoneLeft } from '../services/avatars';
 import path from 'path';
 import fs from 'fs';
-import { pipeline } from 'stream';
+import { streamAudioFile } from '../utils/streamAudioFile';
 import { generateThumbnail } from '../utils/thumbnails';
 import logger from '../utils/logger';
 import { errorCode } from '../utils/errors';
 import { mapPictureAddress } from '../utils/asset-urls';
 import { readEnumQuery, readStringQueries } from '../utils/queryEnum';
-import { parseByteRange } from '../utils/byteRange';
 import { AssetType as AssetTypes, AssetScope as AssetScopes } from '@prisma/client';
 import {
   parseUploadMetadata,
@@ -184,7 +185,7 @@ function answerRewritableFile(req: AuthenticatedRequest, res: Response, tag: str
   return false;
 }
 
-/** Cache headers for a map picture or its thumbnail: answerRewritableFile for a drawn one, unchanging for any other. */
+/** Map access can change at the table. Revalidate even when the bytes have not changed. */
 async function answerMapPictureCaching(
   req: AuthenticatedRequest,
   res: Response,
@@ -192,7 +193,7 @@ async function answerMapPictureCaching(
   tag: string,
   filePath: string
 ): Promise<boolean> {
-  if (!isDrawnPicture(asset)) return handleAssetCaching(req, res, tag);
+  if (asset.type !== 'MAP' && !isDrawnPicture(asset)) return handleAssetCaching(req, res, tag);
   return answerRewritableFile(req, res, tag, await fs.promises.stat(filePath));
 }
 
@@ -295,6 +296,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
       if (hidden.length > 0) conditions.push({ OR: [{ scope: { not: 'CAMPAIGN' } }, { id: { notIn: hidden } }] });
     };
 
+    let protectedPictures: Set<string> | undefined;
     // Campaign filter
     const isAdmin = req.session.platformRole === 'ADMIN';
 
@@ -333,9 +335,12 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
       // anything else on the instance would be offered and then refused.
       const userMemberships = await prisma.campaignMembership.findMany({
         where: { userId },
-        select: { campaignId: true, role: true },
+        select: { campaignId: true, role: true, campaign: { select: {
+          maps: { where: { protectedArtwork: true }, select: protectedSourceFields },
+        } } },
       });
 
+      protectedPictures = pictureIds(userMemberships.flatMap(m => m.role === 'GM' ? [] : m.campaign.maps));
       const campaignIds = userMemberships.map((m) => m.campaignId);
 
       where.OR = [
@@ -344,6 +349,10 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
         ...campaignIds.map((cId: string) => ({ scope: 'CAMPAIGN' as const, campaignId: cId })), // Campaign assets
       ];
       await hideMapPictures(userMemberships.filter((m) => m.role !== 'GM').map((m) => m.campaignId));
+    }
+    if (!isAdmin && (!type || type === 'MAP')) {
+      const sources = protectedPictures ?? await protectedSourcesFor(userId);
+      if (sources.size) conditions.push({ id: { notIn: [...sources] } });
     }
     if (conditions.length > 0) where.AND = conditions;
     // Admin with no campaignId: no OR filter — sees all assets across all scopes/users
@@ -1171,11 +1180,7 @@ router.put(
  * an uploaded file be rendered as a page on this instance's own origin. The
  * three keys are the audio extensions the upload allowlist accepts.
  */
-const AUDIO_CONTENT_TYPES: Record<string, string> = {
-  '.mp3': 'audio/mpeg',
-  '.ogg': 'audio/ogg',
-  '.wav': 'audio/wav',
-};
+
 
 /**
  * The content type a document is served with, decided from its extension.
@@ -1192,42 +1197,6 @@ const DOCUMENT_CONTENT_TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/plain; charset=utf-8',
 };
-
-/**
- * The Content-Type a map or token image is served with, keyed on its stored
- * extension. A PDF is listed so a map stored as one before PDF maps were
- * refused is still served; both are safe to send with an explicit type. Anything not in this table is served
- * as bytes to download, so a file that reached disk under a name it should not
- * have is never handed to the browser as a page or a script.
- */
-const IMAGE_CONTENT_TYPES: Record<string, string> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.gif': 'image/gif',
-  '.pdf': 'application/pdf',
-};
-
-/**
- * Send an image asset with an explicit, safe Content-Type. Express would
- * otherwise pick the type from the file extension, and the extension is not
- * trusted: the upload path stores whatever name the client sent. A known image
- * extension is served as that image; anything else goes out as
- * `application/octet-stream`, which the browser downloads rather than renders.
- * `nosniff` stops the browser second-guessing either way.
- */
-function sendImageAsset(res: Response, filePath: string): void {
-  const ext = path.extname(filePath).toLowerCase();
-  const contentType = IMAGE_CONTENT_TYPES[ext] ?? 'application/octet-stream';
-  res.sendFile(filePath, {
-    ...SERVER_BUILT_PATH,
-    headers: {
-      'Content-Type': contentType,
-      'X-Content-Type-Options': 'nosniff',
-    },
-  });
-}
 
 /**
  * GET /api/assets/documents/:id
@@ -1476,62 +1445,7 @@ router.get('/audio/:id', authenticated, async (req: AuthenticatedRequest, res: R
       return res.status(404).json({ error: 'Not Found', message: 'Audio asset not found' });
     }
 
-    // Check the file exists (normalize path for cross-platform compatibility)
-    const audioPath = storedFilePath(asset.filePath);
-    const stat = await fs.promises.stat(audioPath).catch(() => null);
-    if (!stat?.isFile()) {
-      return res.status(404).json({
-        error: 'Not Found',
-        message: 'Asset file not found on server',
-      });
-    }
-
-    const audioContentType = AUDIO_CONTENT_TYPES[path.extname(audioPath).toLowerCase()];
-    if (!audioContentType) {
-      // Only the three validated extensions are ever stored as AUDIO. Anything
-      // else means the row and the file disagree, and it is not served.
-      logger.error('Audio asset has an unexpected extension', { assetId: id, filePath: asset.filePath });
-      return res.status(404).json({ error: 'Not Found', message: 'Audio asset not found' });
-    }
-
-    // A browser plays a track by asking for byte ranges as it goes, and asks
-    // again from wherever someone seeks to.
-    const fileSize = stat.size;
-    const range = parseByteRange(req.headers.range, fileSize);
-    if (range.kind === 'unsatisfiable') {
-      res.set('Content-Range', `bytes */${fileSize}`);
-      return res.status(416).json({
-        error: 'Range Not Satisfiable',
-        message: 'The requested range is outside the file.',
-      });
-    }
-
-    const partial = range.kind === 'partial';
-    const start = partial ? range.start : 0;
-    const end = partial ? range.end : fileSize - 1;
-    const head: Record<string, string | number> = {
-      'Accept-Ranges': 'bytes',
-      'Content-Length': end - start + 1,
-      'Content-Type': audioContentType,
-      'X-Content-Type-Options': 'nosniff',
-    };
-    if (partial) head['Content-Range'] = `bytes ${start}-${end}/${fileSize}`;
-    res.writeHead(partial ? 206 : 200, head);
-    if (req.method === 'HEAD' || fileSize === 0) {
-      res.end();
-      return;
-    }
-
-    // pipeline closes the file when the listener goes away, as a browser does
-    // on every seek or change of track, and hands a read error to the
-    // callback. With .pipe() the file stayed open and the error was thrown.
-    pipeline(fs.createReadStream(audioPath, { start, end }), res, (error) => {
-      if (!error) return;
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code === 'ERR_STREAM_PREMATURE_CLOSE' || code === 'ECONNRESET' || code === 'EPIPE') return;
-      logger.error('Error streaming audio', { err: error, assetId: id });
-    });
-    return;
+    return await streamAudioFile(req, res, asset);
   } catch (error) {
     logger.error('Error streaming audio', { err: error });
     if (res.headersSent) {

@@ -1,3 +1,5 @@
+import { matchesSceneCommand } from '../../services/sceneVisibility';
+import { recordAcceptedPath } from '../../services/pathExploration';
 import { canTravel, canTravelPath, MOVEMENT_REFUSED } from '../../utils/movement';
 import { loadLightClocks } from '../../services/lightClocks';
 import type { LightClockSnapshot } from '../../types/walls';
@@ -15,7 +17,7 @@ import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
 import {
   canActOnTokenPlane, getSpiritVisibilityBatch, filterTokensByRole, filterTokensByLighting, playerSightOnLitMap,
-  tokenForRecipient, viewerIdFor,
+  tokenForRecipient, viewerIdFor, seesCurrentPlane,
 } from '../../utils/spirit-layer';
 import type { Map as MapRow } from '@prisma/client';
 import type { WallSegment } from '../../types/walls';
@@ -23,7 +25,7 @@ import logger from '../../utils/logger';
 import { broadcastMapData, Token, tokenMoveLimiter, limiterKey, withinCeiling } from '../shared';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { withMapsLocked, clampTokenPosition } from '../../utils/mapTokens';
-import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../../services/permissions';
+import { canControlToken, canMoveTokensNow, canReadMap, currentPlayerCommand, PAUSED_MOVE_REFUSAL } from '../../services/permissions';
 import { bestEffort, campaignSockets, stillInCampaign } from '../utils';
 import { inBackground } from '../../utils/backgroundWork';
 import { createTurnQueue } from '../../utils/turnQueue';
@@ -152,7 +154,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
   ): FrameRecipient | null {
     if (!canReadMap(member.role, map.id, map.campaign.currentMapId)) return null;
     if (member.role === 'GM') return { sees: () => true, shown: (t) => t };
-    if (!member.userId) return null;
+    if (!member.userId || map.protectedArtwork) return null;
     const forRole = filterTokensByRole(tokens, member.role ?? 'PLAYER', spiritVisibility.get(member.userId) ?? false, member.userId);
     if (!forRole.some((t) => t.id === tokenId)) return null;
     const viewer = viewerIdFor(member.role, member.userId);
@@ -404,7 +406,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         return;
       }
 
-      await emitDragStart(token, mapId);
+      if (!map.protectedArtwork) await emitDragStart(token, mapId);
 
       logger.debug('token.move.start', { tokenId, userId: socket.userId, mapId });
     } catch (error) {
@@ -443,7 +445,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       // instead of two is the meaningful per-frame win).
       const map = await prisma.map.findUnique({
         where: { id: mapId },
-        select: { width: true, height: true, gridSize: true, wallsBlockMovement: true, campaignId: true, tokens: true, campaign: { select: { status: true, currentMapId: true } } },
+        select: { width: true, height: true, gridSize: true, protectedArtwork: true, wallsBlockMovement: true, campaignId: true, tokens: true, campaign: { select: { status: true, currentMapId: true } } },
       });
 
       if (!map || map.campaignId !== socket.campaignId || !canReadMap(socket.role, mapId, map.campaign.currentMapId)) {
@@ -495,6 +497,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         const geometry = await prisma.map.findUnique({ where: { id: mapId }, select: { wallSegments: true } });
         if (!geometry || !canTravel({ ...map, ...geometry }, movingToken, { x, y })) return;
       }
+      if (map.protectedArtwork) return;
       await emitDragFrame(movingToken, mapId, map.campaign.currentMapId, x, y);
     } catch (error) {
       logger.error('token.move failed', { err: error });
@@ -509,7 +512,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
    * TOKEN.MOVE.END - User finishes dragging (final position)
    * Updates database and broadcasts to campaign
    */
-  socket.on('token.move.end', async (data: { tokenId: unknown; mapId: unknown; x: number; y: number; path?: unknown }) => {
+  socket.on('token.move.end', async (data: { tokenId: unknown; mapId: unknown; x: number; y: number; path?: unknown; commandRevision?: unknown }) => {
     let done: (() => void) | undefined;
     try {
       if (!socket.campaignId) {
@@ -640,7 +643,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           where: { id: mapId },
           select: {
             tokens: true, width: true, height: true, gridSize: true, wallsBlockMovement: true,
-            lightingEnabled: true, wallSegments: true, lights: true, globalIllumination: true,
+            protectedArtwork: true, explorePaths: true, lightingEnabled: true, wallSegments: true, lights: true, globalIllumination: true,
             campaign: { select: { currentMapId: true } },
           },
         });
@@ -648,10 +651,24 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         const tokens = readTokens(fresh.tokens);
         const index = tokens.findIndex((t) => t.id === tokenId);
         if (index === -1) return { refused: 'Token not found' };
+        if (fresh.protectedArtwork && socket.role !== 'GM') {
+          const seat = await currentPlayerCommand(tx, campaignId, mapId, socket.userId!);
+          const spirit = seat && seesCurrentPlane('PLAYER', seat.spiritLayerEnabled, tokens, socket.userId!);
+          if (!seat || !tokens[index].visible || tokens[index].layer !== (spirit ? 'spirit' : 'token') ||
+              !await matchesSceneCommand(tx, mapId, socket.userId!, !!spirit, data.commandRevision)) {
+            return { refused: MOVEMENT_REFUSED };
+          }
+        }
         const position = clampTokenPosition({ x: dropX, y: dropY }, tokens[index].size ?? { width: 1, height: 1 }, fresh);
         if (socket.role !== 'GM' && (!canControlToken(socket.role, tokens[index].controlledBy, socket.userId) ||
             (fresh.wallsBlockMovement && !canTravelPath(fresh, tokens[index], position, data.path)))) {
           return { refused: MOVEMENT_REFUSED };
+        }
+        if (fresh.explorePaths) {
+          if (data.path !== undefined && !canTravelPath({ ...fresh, wallSegments: [] }, tokens[index], position, data.path))
+            return { refused: MOVEMENT_REFUSED };
+          if (!await recordAcceptedPath(tx, mapId, tokenId, position, data.path, socket.role === 'GM', socket.userId!))
+            return { refused: MOVEMENT_REFUSED };
         }
         tokens[index] = { ...tokens[index], position };
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
@@ -674,7 +691,10 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       const currentMapId = stored.campaign.currentMapId;
       const { x, y } = written.position;
 
-      if (stored.lightingEnabled) {
+      if (stored.protectedArtwork) {
+        const current = await prisma.map.findUnique({ where: { id: mapId } });
+        if (current) await broadcastMapData(io, campaignId, current);
+      } else if (stored.lightingEnabled) {
         // Dynamic lighting: per-player visibility filtering. The plane and
         // hidden-token rules (filterTokensByRole, the same call the map fetch
         // makes) come first, then line of sight, so a player is never sent a

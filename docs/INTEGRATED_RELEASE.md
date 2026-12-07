@@ -1,5 +1,7 @@
 # Installation and table setup
 
+The proposed 0.2 release is available for private acceptance. [Candidate installation, upgrade and limitations](RELEASE_0_2.md).
+
 ## Install and offer the matching source
 
 Get the [v0.1.0-rc.2 prerelease](https://github.com/cdaters/RetroRealm-Tabletop/releases/tag/v0.1.0-rc.2). Download the release’s revision-named source archive and `SHA256SUMS`. Verify its listed SHA-256 before extracting it into an empty directory. The archive includes the application, installation guide, and original demonstration content. You can also clone the tagged source:

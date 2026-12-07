@@ -19,6 +19,7 @@ import type { MapTool, PointerAt, ToolSocketSource } from './types';
 
 interface UseDoorToolArgs {
   mapId: string | undefined;
+  commandRevision?: string;
   wallSegments: WallSegment[];
   /** Who is asking, for which doors the map offers them. */
   doorViewer: () => DoorViewer;
@@ -41,7 +42,7 @@ interface UseDoorToolArgs {
 }
 
 export function useDoorTool({
-  mapId, wallSegments, doorViewer, zoom, wallMode, fogMode, lightMode, holdingToken, tokenTakesClick,
+  mapId, commandRevision, wallSegments, doorViewer, zoom, wallMode, fogMode, lightMode, holdingToken, tokenTakesClick,
   carryWallHistory, socket, ownEdits, showToast, markDirty,
 }: UseDoorToolArgs) {
   const [hoveredDoorId, setHoveredDoorId] = useState<string | null>(null); // for pointer cursor in pan mode
@@ -56,9 +57,9 @@ export function useDoorTool({
     const updated = { ...door, type: newType };
     // Opening or closing a door is not an undoable edit: carried into the
     // whole history, so undo never closes a door again.
-    carryWallHistory((walls) => walls.map((s) => s.id === door.id ? updated : s));
-    socket?.getSocket()?.emit('wall:update', ownEdits.tag({ mapId, segment: updated }));
-  }, [mapId, socket, carryWallHistory, ownEdits]);
+    if (!commandRevision) carryWallHistory((walls) => walls.map((s) => s.id === door.id ? updated : s));
+    socket?.getSocket()?.emit('wall:update', ownEdits.tag({ mapId, segment: updated, ...(commandRevision && { commandRevision }) }));
+  }, [mapId, commandRevision, socket, carryWallHistory, ownEdits]);
 
   const tool: MapTool = {
     // Click or tap near a door segment to toggle open/closed. A finger's drag

@@ -9,6 +9,7 @@
  * TTRPG light mechanics.
  */
 
+import RegionLightingEditor, { type RegionMap } from './map/RegionLightingEditor';
 import { useState, useRef, useCallback, useEffect, useId } from 'react';
 import type { ReactNode } from 'react';
 import type { LightSource } from '@/types/walls';
@@ -51,6 +52,7 @@ const LIGHT_COLOR_PRESETS = [
 ];
 
 interface GmLightControlsProps {
+  regionMap?: RegionMap;
   lightMode: LightToolMode;
   onLightModeChange: (mode: LightToolMode) => void;
   onCollapse?: () => void;
@@ -185,6 +187,7 @@ function ShadowdarkLightSettings({ feetPerSquare, bright, dim, onRadiusChange }:
 }
 
 export default function GmLightControls({
+  regionMap,
   lightMode,
   onLightModeChange,
   lightCount,
@@ -304,6 +307,7 @@ export default function GmLightControls({
 
       {!collapsed && (
         <div id={bodyId} className="flex flex-col gap-2 p-2 pt-1">
+          {regionMap && <RegionLightingEditor key={regionMap.id} map={regionMap} />}
           {/* Warning when lighting is off */}
           {!lightingEnabled && (
             <div className="text-[10px] text-amber-400/60 bg-amber-400/5 rounded-sm px-1.5 py-1 border border-amber-400/10">
@@ -553,7 +557,7 @@ export default function GmLightControls({
 
           {management && <>
             <button className={buttonClass} type="button" aria-expanded={managing} onClick={() => setManaging(!managing)}>
-              {managing ? 'Hide source manager' : 'Manage light sources'}
+              {managing ? 'Close light manager' : 'Manage Lights'}
             </button>
             {managing && management}
           </>}

@@ -551,6 +551,15 @@ erDiagram
         string sourceId PK
     }
 
+    PartyRecovery {
+        string id PK
+        string campaignId FK
+        string name
+        int ownerSlot
+        json pending
+        json decision
+    }
+
     CharacterHandoff {
         string id PK
         string characterId FK
@@ -561,6 +570,29 @@ erDiagram
         datetime sheetVersion
         datetime expiresAt
     }
+    CampaignRandomTables {
+        string campaignId PK
+        int revision
+        json document
+    }
+
+    SoloLuck {
+        string campaignId PK, FK
+        boolean enabled
+        int revision
+        int balance
+        string latestRoll
+    }
+
+    SoloLuckEvent {
+        string campaignId PK, FK
+        string commandId PK
+        int revision
+        string kind
+        json detail
+        datetime recordedAt
+    }
+
     TabletopDisplay {
         string campaignId PK
         string keyHash
@@ -621,11 +653,139 @@ erDiagram
         bool explorationEnabled
     }
 
+    CampaignSoundCue {
+        string campaignId FK
+        string cueKey
+        string assetId FK
+        string name
+        float volume
+        string grant
+        datetime startedAt
+        datetime endsAt
+    }
+
+    MapSoundscape {
+        string mapId FK
+        string sceneKey
+        string name
+        string revision
+        json mix
+    }
+
+    MapSoundEmitter {
+        string mapId FK
+        string sourceKey
+        json zonePoints
+        string assetId FK
+        string name
+        int column
+        int row
+        float radiusFeet
+        boolean enabled
+        datetime startedAt
+        string revision
+        string grant
+    }
+
+    CampaignAmbientVoice {
+        string campaignId FK
+        int slot
+        string assetId FK
+        string revision
+        string grant
+        float volume
+        boolean loop
+        int fadeMs
+        float positionMs
+        datetime startedAt
+    }
+    PathExploration {
+        string mapId FK
+        string audience
+        bool spirit
+        string membershipId FK
+        string boundary
+        bytes pixels
+    }
+
     MapExploration {
         string id PK
         string mapId FK
         string userId FK
         json explored
+    }
+
+    AwardedMagicItem {
+        string itemId PK
+        string campaignId FK
+        string characterId FK
+        string locationId FK
+        json droppedInventory
+        json provenance
+        int armorModifier
+        bool armorAfterIdentification
+        bool identified
+        int remaining
+        int revision
+    }
+
+    TreasureAward {
+        string campaignId FK
+        string requestId
+        string digest
+        json summary
+    }
+
+    TreasureParcel {
+        string id PK
+        string campaignId FK
+        string locationId FK
+        string encounterId FK
+        json contents
+        int revision
+    }
+
+    EncounterGroup {
+        string id PK
+        string campaignId FK
+        string name
+        json members
+        int revision
+    }
+
+    EncounterPlacement {
+        string mapId FK
+        string requestId
+        string digest
+        json tokenIds
+    }
+
+    MapCollectionOrigin {
+        string mapId FK
+        string kind
+        string localId
+        string namespace
+        string sourceId
+    }
+
+    MapIlluminationPlan {
+        string mapId
+        int revision
+        json regions
+        int presentationVersion
+        int appliedRevision
+        boolean includePersonalViews
+        json appliedRegions
+    }
+    MapLocation {
+        string id PK
+        string mapId FK
+        int number
+        string title
+        int revision
+        json details
+        json recoveredDiscovery
+        json published
     }
 
     MapDrawing {
@@ -779,8 +939,12 @@ erDiagram
 
     User ||--o{ Campaign : "owns"
     User ||--o{ CampaignMembership : "belongs to"
+    Campaign ||--o{ PartyRecovery : "holds private reviews"
     Character ||--o| CharacterHandoff : "offers"
     Campaign ||--o| TabletopDisplay : "presents"
+    Campaign ||--o| CampaignRandomTables : "owns"
+    Campaign ||--o| SoloLuck : "owns"
+    SoloLuck ||--o{ SoloLuckEvent : "records"
     Campaign ||--o{ CampaignMembership : "has"
     User ||--o{ CampaignInvitation : "is invited"
     Campaign ||--o{ CampaignInvitation : "has"
@@ -790,11 +954,22 @@ erDiagram
     Campaign ||--o{ Character : "has assigned"
     Campaign ||--o{ Map : "has"
     Campaign ||--o{ LightClock : "owns"
+    Map ||--o| MapIlluminationPlan : "holds private GM lighting regions"
+    Map ||--o{ MapCollectionOrigin : "tracks imported resource origins"
     Map ||--o{ GearLightItem : "contains"
     Character ||--o{ GearLightItem : "carries"
     Campaign ||--o{ GearLightReceipt : "records"
     Campaign ||--o{ LightCreation : "records"
     Map ||--o{ Campaign : "is shown by"
+    Campaign ||--o{ CampaignSoundCue : "prepares"
+    Asset ||--o{ CampaignSoundCue : "records"
+    Map ||--o{ MapSoundscape : "prepares"
+    Map ||--o{ MapSoundEmitter : "contains"
+    Asset ||--o{ MapSoundEmitter : "sounds"
+    Campaign ||--o{ CampaignAmbientVoice : "mixes"
+    Asset ||--o{ CampaignAmbientVoice : "supplies audio"
+    Map ||--o{ PathExploration : "terrain remembered on"
+    CampaignMembership |o--o{ PathExploration : "personal perspective"
     Map ||--o{ MapExploration : "remembered in"
     User ||--o{ MapExploration : "explores"
     Map ||--o{ MapDrawing : "is drawn on in"
@@ -1433,3 +1608,19 @@ A character sheet that rolls, the 5E and Fantasy d20 views, takes the same long-
 Character and template creation share the Shadowdark builder and the sheet's existing rules and review components. A creation draft lives in the modal. Its catalog index and selected definitions use the same browser-sharing, source and dependency checks as the character editor. The ordinary create endpoints revalidate submitted choices. The pack's optional generation metadata stores starting tables and prices independently of descriptive equipment revisions. Its populated tables belong to the operator's local packs.
 
 The player equipment endpoint checks live membership, token control, active map, visibility, item definition and current sheet version. Inventory changes, the existing managed-light command and its retry receipt commit together. A deployed item has one source ID across pickups and handoffs. Its clock still belongs to the existing light engine.
+
+### Ambient playback timeline
+
+Each campaign can play four environmental tracks alongside its Vibe soundtrack. Each slot stores its source, start time and prior elapsed milliseconds. A volume or loop change keeps the same start and media grant. Playback commands use the slot revision under the campaign row lock. Each personal source remains available to listeners only while its owner holds the GM seat and the slot is playing. Scoped range reads reuse the audio file streamer.
+
+Listeners estimate server time from the midpoint of the mix request and use a monotonic local clock between requests. On readiness or resuming output they align to the elapsed position modulo the loop length. While playing they check at most once every ten seconds and seek only for a discrepancy exceeding 750 milliseconds. This is tabletop synchronization. Audio drivers, browser suspension and network latency affect the sound that reaches speakers.
+
+### Positional audio
+
+MapSoundEmitter stores private preparation separately from Map. The four-source limit is serialized under the map row lock. Each edit checks current GM membership, asset scope and revision. An optional zone polygon uses the regional editor’s simple grid geometry. Each zone checks eligible token centres and adds one independent voice on inclusion. Existing fixed emitters keep their distance and barrier behavior. A member's hearing snapshot and each media range request both use the persisted active map and committed tokens in a repeatable-read transaction. Players use their controlled pieces, the GM uses the public party, and spectators receive silence. Only an opaque playback URL, gain and timing reach the listener. Changing gain or position preserves the start and URL. A non-looping source has a GM-selected authorization window of one to 600 seconds. The browser stops at the earlier of media completion or window expiry.
+
+Completed moves trigger a coalesced refresh. A three-second fallback reconciles concealed changes without sending emitter-edit events to players. At most one hearing request is in flight per device. The dedicated paired display requires its own read-only playback authorization. Native campaign archives with audio carry reviewed map definitions, remap their files to the importing GM and hold all sources until the GM starts them. Content Collections currently carry neither the prepared sound definitions nor their file dependencies.
+
+Paired audio uses the same visible public-party listeners and attenuation math as the GM’s public-party projection. The manifest contains only playback parameters and opaque media URLs. Native media elements send a separate campaign-path playback cookie. A media request resolves its grant against the current mix in a repeatable-read transaction. The pairing secret stays in the setup fragment and authorized request header. Optional speaker selection and device mute live entirely in the browser.
+
+The paired map’s physical scale is a device-local display profile. A measured reference establishes device pixels per millimetre. The renderer converts the requested miniature size through the current browser pixel ratio and visual viewport scale. The existing camera supplies the center. Fit mode retains the original view box. No campaign, map or pairing data is written by calibration.

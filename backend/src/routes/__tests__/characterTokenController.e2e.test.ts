@@ -105,6 +105,22 @@ describe('POST /api/campaigns/:campaignId/maps/:id/tokens with a characterId', (
     expect(await prisma.lightClock.findUniqueOrThrow({ where: { id: clock.id } })).toEqual(clock);
   });
 
+  it('reconnects an unassigned token to a reviewed player and sheet in one retryable edit', async () => {
+    const token = (await create({}).expect(201)).body.token;
+    const path = `/api/campaigns/${campaignId}/maps/${mapId}/tokens/${token.id}`;
+    const pair = { characterLink: { from: null, to: characterId, restoreOwner: playerId } };
+    await gm.put(path).send({ characterLink: { ...pair.characterLink, restoreOwner: otherPlayerId } }).expect(409);
+    await gm.put(path).send({ characterLink: { ...pair.characterLink, to: strayCharacterId } }).expect(409);
+    await gm.put(path).send({ controlledBy: otherPlayerId }).expect(200);
+    await gm.put(path).send(pair).expect(409);
+    await gm.put(path).send({ controlledBy: null }).expect(200);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect((await gm.put(path).send(pair).expect(200)).body.token).toEqual({ ...token, characterId, controlledBy: playerId });
+    }
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+    await player.put(path).send(pair).expect(403);
+  });
+
   it('refuses a controller, foreign sheet, incompatible system, absent owner, and non-player token', async () => {
     const { body: { token } } = await create({ controlledBy: playerId }).expect(201);
     const url = `/api/campaigns/${campaignId}/maps/${mapId}/tokens/${token.id}`;

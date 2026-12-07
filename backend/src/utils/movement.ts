@@ -37,6 +37,19 @@ function hits(a: Point, b: Point, halfWidth: number, halfHeight: number, wall: W
   return true;
 }
 
+/** Open doors transmit sound. One or more intersecting barriers apply a single attenuation. */
+export function soundCrossesBarrier(a: Point, b: Point, walls: WallSegment[]) {
+  return walls.some(wall => wall.type !== 'door-open' && hits(a, b, 0.00001, 0.00001, wall));
+}
+
+/** Placing a new token has no path, but its resting footprint must fit. */
+export function footprintFitsWalls(map: MovementMap, token: CentredToken): boolean {
+  const center = tokenCentre(token, map.gridSize, map.height);
+  const hw = (token.size?.width ?? 1) * map.gridSize / 2;
+  const hh = (token.size?.height ?? 1) * map.gridSize / 2;
+  return !barriers(map).some(wall => hits(center, center, hw, hh, wall));
+}
+
 export function canTravel(map: MovementMap, token: CentredToken, position: Point): boolean {
   if (![position.x, position.y].every(Number.isFinite)) return false;
   if (position.x === token.position.x && position.y === token.position.y) return true;

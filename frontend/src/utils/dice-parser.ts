@@ -129,10 +129,10 @@ function keptCount(term: DiceTerm): number {
 }
 
 /** Roll a dice term. */
-function rollDiceTerm(term: DiceTerm): DiceRoll {
+function rollDiceTerm(term: DiceTerm, nextFace: (sides: number) => number): DiceRoll {
   const results: number[] = [];
   for (let i = 0; i < term.count; i++) {
-    results.push(rollDie(term.sides));
+    results.push(nextFace(term.sides));
   }
 
   // Keep highest or lowest N, or drop the lowest N
@@ -284,7 +284,7 @@ const ranges: Arithmetic<Range> = {
  * @param expression Dice expression like "2d6+3", "4d6kh3", "2d20kh1+5"
  * @returns RollResult with detailed breakdown
  */
-export function rollDice(expression: string): RollResult {
+export function rollDice(expression: string, physicalFaces?: readonly number[]): RollResult {
   // Validation
   if (!expression || expression.trim().length === 0) {
     throw new DiceParserError('Empty expression');
@@ -344,6 +344,19 @@ export function rollDice(expression: string): RollResult {
       throw new DiceParserError('The total could be too large');
     }
 
+    let faceIndex = 0;
+    if (physicalFaces && physicalFaces.length !== totalDiceCount) {
+      throw new DiceParserError(`Enter ${totalDiceCount} physical die faces in expression order.`);
+    }
+    const nextFace = (sides: number) => {
+      if (!physicalFaces) return rollDie(sides);
+      const face = physicalFaces[faceIndex++];
+      if (!Number.isInteger(face) || face < 1 || face > sides) {
+        throw new DiceParserError(`Face ${faceIndex} must be between 1 and ${sides}.`);
+      }
+      return face;
+    };
+
     // Roll, in the order the terms are written
     const rolls: DiceRoll[] = [];
     const values = new Map<number, number>();
@@ -357,7 +370,7 @@ export function rollDice(expression: string): RollResult {
         values.set(index, read);
         formulaParts.push(read.toString());
       } else {
-        const diceRoll = rollDiceTerm(read);
+        const diceRoll = rollDiceTerm(read, nextFace);
         rolls.push(diceRoll);
         values.set(index, diceRoll.total!);
         formulaParts.push(diceRoll.total!.toString());

@@ -159,15 +159,16 @@ export async function emitToMapReaders(
   // Every caller has saved its change by now: failing to tell the table is
   // logged, never turned into a reply that the change failed.
   try {
-    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, currentMap: { select: { protectedArtwork: true } } } });
     const currentMapId = campaign?.currentMapId ?? null;
-    if (currentMapId === mapId) {
+    const geometry = /^(walls?|lights?):/.test(event) && campaign?.currentMap?.protectedArtwork;
+    if (currentMapId === mapId && !geometry) {
       const room = io.to(campaignId);
       (exceptSocketId ? room.except(exceptSocketId) : room).emit(event, data);
       return;
     }
     for (const s of await campaignSockets(io, campaignId)) {
-      if (s.id === exceptSocketId) continue;
+      if (s.id === exceptSocketId || (geometry && (s as unknown as AuthenticatedFields).role !== 'GM')) continue;
       if (canReadMap((s as unknown as AuthenticatedFields).role, mapId, currentMapId)) s.emit(event, data);
     }
   } catch (error) {
@@ -189,11 +190,12 @@ export async function emitToMapReadersAs(
   sendFor: (role: string | undefined) => { event: string; data: unknown } | null
 ): Promise<void> {
   try {
-    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, currentMap: { select: { protectedArtwork: true } } } });
     const currentMapId = campaign?.currentMapId ?? null;
     for (const s of await campaignSockets(io, campaignId)) {
       const role = (s as unknown as AuthenticatedFields).role;
       if (!canReadMap(role, mapId, currentMapId)) continue;
+      if (role !== 'GM' && campaign?.currentMap?.protectedArtwork && /^(walls?|lights?):/.test(what)) continue;
       const send = sendFor(role);
       if (!send) continue;
       // A whole list of the map's walls, lights or drawings: the newest is all a reader needs.

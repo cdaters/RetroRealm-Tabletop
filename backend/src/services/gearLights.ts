@@ -1,3 +1,4 @@
+import { approvedLighting, playerAmbient, sceneVisibility } from './sceneVisibility';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { Prisma, Map as MapRow } from '@prisma/client';
@@ -45,7 +46,8 @@ async function characterInventory(tx: Tx, campaignId: string, token: Token) {
   requireGear(sheet.success, 'Review the character sheet before using equipment.');
   const rows = sheet.data.inventory ?? [];
   const bindings = await tx.gearLightItem.findMany({ where: { characterId } });
-  const bound = new Set(bindings.map(binding => binding.itemId));
+  const magic = await tx.awardedMagicItem.findMany({ where: { characterId }, select: { itemId: true } });
+  const bound = new Set([...bindings, ...magic].map(binding => binding.itemId));
   const save = () => tx.character.update({ where: { id: characterId }, data: {
     data: toJson({ ...(character.data as Record<string, unknown>), inventory: rows }),
     updatedAt: new Date(Math.max(Date.now(), character.updatedAt.getTime() + 1)),
@@ -59,12 +61,13 @@ async function context(tx: Tx, campaignId: string, mapId: string, actorId: strin
     WHERE c.id=${campaignId} AND c."currentMapId"=${mapId} AND m."userId"=${actorId}
     AND c."gameSystem"='SHADOWDARK' AND (m.role = 'GM' OR c.status = 'ACTIVE') AND m.role IN ('GM','PLAYER') FOR SHARE OF c,m`;
   requireGear(campaign, 'This equipment is unavailable here.', 403);
-  const map = await tx.map.findFirst({ where: { id: mapId, campaignId } });
+  const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, include: { illuminationPlan: approvedLighting } });
   requireGear(map, 'Map is unavailable.', 404);
   const allTokens = readTokens(map.tokens);
   const clocks = await loadLightClocks([map], tx);
   const plane = seesCurrentPlane(campaign.role, campaign.spiritLayerEnabled, allTokens, actorId);
-  const visibleIds = new Set(tokensSentTo(map, campaign.role, plane, actorId, clocks).map(t => t.id));
+  const scene = map.protectedArtwork && campaign.role === 'PLAYER' ? sceneVisibility(map, plane, playerAmbient(map), clocks, actorId) : null;
+  const visibleIds = new Set((scene?.shown ?? tokensSentTo(map, campaign.role, plane, actorId, clocks)).map(t => t.id));
   const tokens = allTokens.filter(t => visibleIds.has(t.id));
   const token = tokens.find(t => t.id === tokenId);
   const gm = campaign.role === 'GM';
@@ -76,6 +79,7 @@ async function context(tx: Tx, campaignId: string, mapId: string, actorId: strin
   const groundInReach = (point: { x: number; y: number }, layer: string) => {
     if (!reachable(map, token, point, layer, gm)) return false;
     if (gm) return true;
+    if (scene) return scene.seesPoint(point.x, point.y);
     if (map.fogEnabled) {
       try { fog ??= loadFogState(map, map.fogData as unknown as FogState | null); }
       catch (error) {
@@ -213,7 +217,7 @@ export async function gearLightAction(campaignId: string, mapId: string, actorId
             if (binding.kind === 'torch') {
               if (command.action === 'discard') {
                 const clock = (await loadLightClocks([map], tx, now())).get(light.management.fuel?.clockId ?? '');
-                requireGear((!clock && (light.management.fuel?.remainingMs ?? 0) === 0) || (clock && (clock.deadline === null ? clock.remainingMs <= 0 : clock.deadline <= now())), 'Douse the burning torch before discarding it.');
+                requireGear((!clock && (light.management.fuel?.remainingRounds ?? light.management.fuel?.remainingMs ?? 0) === 0) || (clock && (clock.deadline === null ? (clock.remainingRounds ?? clock.remainingMs) <= 0 : clock.deadline <= now())), 'Douse the burning torch before discarding it.');
               }
               await run({ action: 'remove', lightId: sourceId, revision: command.revision + Number(command.action === 'douse') });
               bag.rows.splice(index, 1);
@@ -284,7 +288,8 @@ export async function readGearLights(campaignId: string, mapId: string, actorId:
       const fuel = light.management.fuel!;
       const clock = clocks.get(fuel.clockId ?? '');
       return [{ ...(ground && { position: { x: light.x, y: light.y, plane: light.management.plane } }), id: light.id, name: light.management.name, kind: binding.kind, held, revision: light.management.revision, enabled: light.enabled,
-        clockRevision: clock?.revision, deadline: clock?.deadline, remainingMs: clock?.remainingMs ?? (fuel.clockId ? 0 : fuel.remainingMs), lit: !!fuel.clockId }];
+        radiusSquares: light.dimRadius, sharedClock: clock?.shared,
+        clockRevision: clock?.revision, deadline: clock?.deadline, remainingMs: clock?.remainingMs ?? (fuel.clockId ? 0 : fuel.remainingMs), ...(fuel.durationRounds ? { remainingRounds: clock?.remainingRounds ?? (fuel.clockId ? 0 : fuel.remainingRounds) } : {}), lit: !!fuel.clockId }];
     });
     const supplies = bag.rows.flatMap(row => {
       const def = verifiedDefinition(registry, campaignId, row);

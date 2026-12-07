@@ -226,6 +226,9 @@ export default function CampaignImportDialog({
             </div>
 
             <div className="text-xs text-warm-gray">
+              {preview.privateRoomCount !== undefined && <p>{preview.privateRoomCount} private keyed rooms · discoveries return for GM review</p>}
+              {preview.privateSheetCount !== undefined && <p>{preview.privateSheetCount} private party sheets · assign after import in Campaign Settings → Members</p>}
+              {preview.awardReceiptCount !== undefined && <p>{preview.awardReceiptCount} treasure award {preview.awardReceiptCount === 1 ? 'receipt' : 'receipts'} · historical records only</p>}
               Exported from {preview.exportedFrom} on{' '}
               {new Date(preview.exportedAt).toLocaleDateString()}
             </div>

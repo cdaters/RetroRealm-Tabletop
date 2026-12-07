@@ -6,6 +6,7 @@ export interface TabletopCamera {
   follow: boolean;
 }
 export interface TabletopFrame {
+  discoveries?: { id: string; title: string; text: string; picture?: string }[];
   serverTime: number;
   camera: TabletopCamera | null;
   scene: {
@@ -23,7 +24,10 @@ export interface TabletopFrame {
       hp?: number;
       conditions: string[];
     }>;
-    timers: Array<{ id: string; name: string; deadline: number | null; remainingMs: number }>;
+    lightRound?: number;
+    timers: Array<{ id: string; name: string; deadline: number | null; remainingMs: number; remainingRounds?: number }>;
+    groupTurn?: 'party' | 'opposition';
+    combatRound?: number;
     initiative: Array<{ id: string; active: boolean }>;
   } | null;
 }

@@ -10,6 +10,8 @@ import { CampaignRole } from '@/types';
 
 const context = vi.hoisted((): { userRole: CampaignRole | null } => ({ userRole: null }));
 
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
+
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
     campaign: { id: 'c1', name: 'The Sunken Crown', status: 'ACTIVE', memberships: [], createdAt: '2026-10-01T00:00:00.000Z' },

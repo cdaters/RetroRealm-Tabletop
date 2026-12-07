@@ -1,5 +1,6 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
+import { approvedLighting, sceneVisibility, playerAmbient } from '../../services/sceneVisibility';
 import { loadLightClocks, NO_LIGHT_CLOCKS } from '../../services/lightClocks';
 import type { LightClockSnapshot } from '../../types/walls';
 
@@ -40,8 +41,11 @@ import {
   type CombatantSource,
   type CombatState,
 } from '../initiativeState';
+import { advanceGroup, GroupInitiativeError, groupNext, groupStart, startGroup } from '../groupInitiative';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../utils';
 import { stateRequestAllowed, withinCeiling } from '../shared';
+import { advanceRoundCombat, beginRoundCombat, initiativeCommands, releaseRoundCombat, SoloRoundError } from '../../services/soloRounds';
+import { sendSoloRoundUpdate } from '../soloRounds';
 import { sheetAsRead } from '../../legacy/sheetConversion';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
@@ -64,14 +68,20 @@ async function recipientsSentToken(
   mapId: string
 ): Promise<Recipient[]> {
   const recipients = (await campaignSockets(io, campaignId)).map((s) => s as unknown as Recipient);
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: {
+    currentMapId: true, currentMap: { include: { illuminationPlan: approvedLighting } },
+  } });
   // A token on a map the table is not showing is sent to no player at all.
   if (campaign?.currentMapId !== mapId) return stillInCampaign(recipients, campaignId).filter((r) => r.role === 'GM');
   const playerIds = recipients.filter((r) => r.role !== 'GM' && r.userId).map((r) => r.userId as string);
   const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
+  const protectedMap = campaign.currentMap?.protectedArtwork ? campaign.currentMap : null;
+  const clocks = protectedMap ? await loadLightClocks([protectedMap]) : NO_LIGHT_CLOCKS;
   return stillInCampaign(recipients, campaignId).filter((r) => {
     if (r.role === 'GM') return true;
     if (!r.userId) return false;
+    if (protectedMap) return r.role === 'PLAYER' && sceneVisibility(protectedMap, spiritVisibility.get(r.userId) ?? false,
+      playerAmbient(protectedMap), clocks, r.userId).shown.some(t => t.id === token.id);
     return filterTokensByRole([token], r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId).length > 0;
   });
 }
@@ -129,7 +139,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const [maps, campaign] = await Promise.all([
     prisma.map.findMany({
       where: { id: { in: mapIds }, campaignId },
-      select: { id: true, campaignId: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, width: true, height: true, gridSize: true },
+      include: { illuminationPlan: approvedLighting },
     }),
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
   ]);
@@ -151,7 +161,10 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
       continue;
     }
     if (!r.userId) continue;
-    const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId, clocks);
+    const plane = spiritVisibility.get(r.userId) ?? false;
+    const forRole = shown?.protectedArtwork
+      ? (r.role === 'PLAYER' ? sceneVisibility(shown, plane, playerAmbient(shown), clocks, r.userId).shown : [])
+      : tokensForOrder(shown, r.role ?? 'PLAYER', plane, r.userId, clocks);
     r.emit('initiative.state', projectCombatState(state, byId(forRole), false));
   }
 }
@@ -215,12 +228,24 @@ async function setTokenInitiative(mapId: string, tokenId: string, value: number 
  */
 async function sentToEveryPlayer(campaignId: string, token: ReturnType<typeof readTokens>[number], mapId: string): Promise<boolean> {
   const [campaign, members] = await Promise.all([
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, currentMap: { include: { illuminationPlan: approvedLighting } } } }),
     prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } }),
   ]);
   if (campaign?.currentMapId !== mapId) return false;
   const spiritVisibility = await getSpiritVisibilityBatch(campaignId, members.map((m) => m.userId));
+  const map = campaign.currentMap;
+  if (map?.protectedArtwork) {
+    const clocks = await loadLightClocks([map]);
+    return members.every(m => m.role === 'PLAYER' && sceneVisibility(map, spiritVisibility.get(m.userId) ?? false,
+      playerAmbient(map), clocks, m.userId).shown.some(t => t.id === token.id));
+  }
   return members.every((m) => filterTokensByRole([token], m.role, spiritVisibility.get(m.userId) ?? false, m.userId).length > 0);
+}
+
+// Older clients may send an empty object, or an omitted argument encoded as null.
+function hasGroupInput(value: unknown): boolean {
+  if (value == null) return false;
+  return typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > 0;
 }
 
 export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSocket): void {
@@ -656,39 +681,105 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
   /**
    * INITIATIVE.START — GM begins combat (round 1, first combatant active).
    */
-  socket.on('initiative.start', async () => {
+  socket.on('initiative.start', async (group?: unknown) => {
+    const campaignId = socket.campaignId;
+    let locked = false;
+    const unlock = () => {
+      if (locked && campaignId) initiativeCommands.delete(campaignId);
+      locked = false;
+    };
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
       if (!withinCeiling(socket, 'initiative.start')) return;
       if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the GM can start combat' }); return; }
+      if (!campaignId || initiativeCommands.has(campaignId)) {
+        throw new GroupInitiativeError('An initiative command is already being saved.');
+      }
+      initiativeCommands.add(campaignId);
+      locked = true;
 
-      const state = getCombatState(socket.campaignId);
+      if (hasGroupInput(group)) {
+        const parsed = groupStart.safeParse(group);
+        if (!parsed.success) throw new GroupInitiativeError('Enter valid representatives and initiative dice.');
+        const revision = getVersion(campaignId);
+        const campaign = await prisma.campaign.findUnique({
+          where: { id: campaignId },
+          select: { gameSystem: true, soloWorkspaceEnabled: true },
+        });
+        if (campaign?.gameSystem !== 'SHADOWDARK' || !campaign.soloWorkspaceEnabled) {
+          throw new GroupInitiativeError('Enable SoloDark tools before starting group initiative.');
+        }
+        if (socket.campaignId !== campaignId || socket.role !== 'GM' || revision !== getVersion(campaignId)) {
+          throw new GroupInitiativeError('Initiative changed while starting combat. Review the order again.');
+        }
+        const started = startGroup(getCombatState(campaignId), parsed.data);
+        await beginRoundCombat(campaignId, started.group!.encounter);
+        setCombatState(campaignId, { ...started, combatants: getCombatState(campaignId).combatants });
+        unlock();
+        await sendSoloRoundUpdate(io, campaignId);
+        await broadcastInitiativeState(campaignId);
+        return;
+      }
+      await beginRoundCombat(campaignId);
+      const state = getCombatState(campaignId);
       if (state.combatants.length === 0) { socket.emit('error', { message: 'Add combatants before starting combat' }); return; }
 
+      if (state.group) throw new GroupInitiativeError('End group initiative first.');
       state.active = true;
       state.round = 1;
       state.currentTokenId = state.combatants[0].tokenId;
       setCombatState(socket.campaignId, state);
-      await broadcastInitiativeState(socket.campaignId);
+      unlock();
+      await broadcastInitiativeState(campaignId);
       logger.info('initiative.start', { campaignId: socket.campaignId, first: state.combatants[0].name });
     } catch (error) {
+      if (error instanceof GroupInitiativeError || error instanceof SoloRoundError) { socket.emit('error', { message: error.message }); return; }
       logger.error('initiative.start failed', { err: error });
       socket.emit('error', { message: 'Failed to start combat' });
+    } finally {
+      unlock();
     }
   });
 
   /**
    * INITIATIVE.NEXT — GM advances to the next combatant.
    */
-  socket.on('initiative.next', async () => {
+  socket.on('initiative.next', async (group?: unknown) => {
+    const campaignId = socket.campaignId;
+    let locked = false;
+    const unlock = () => {
+      if (locked && campaignId) initiativeCommands.delete(campaignId);
+      locked = false;
+    };
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
       if (!withinCeiling(socket, 'initiative.next')) return;
       if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the GM can advance the turn' }); return; }
+      if (!campaignId || initiativeCommands.has(campaignId)) {
+        throw new GroupInitiativeError('An initiative command is already being saved.');
+      }
+      initiativeCommands.add(campaignId);
+      locked = true;
 
       const state = getCombatState(socket.campaignId);
       if (!state.active || state.combatants.length === 0) { socket.emit('error', { message: 'Combat is not active' }); return; }
 
+      if (state.group || hasGroupInput(group)) {
+        const parsed = groupNext.safeParse(group);
+        if (!parsed.success) throw new GroupInitiativeError('Use the current group turn controls.');
+        const advanced = advanceGroup(state, parsed.data);
+        const completed = advanced.round > state.round
+          ? await advanceRoundCombat(campaignId, parsed.data.encounter, state.round)
+          : undefined;
+        const current = getCombatState(campaignId);
+        if (current.group?.encounter === parsed.data.encounter) {
+          setCombatState(campaignId, { ...advanced, combatants: current.combatants });
+        }
+        unlock();
+        if (completed) await sendSoloRoundUpdate(io, campaignId, completed);
+        await broadcastInitiativeState(campaignId);
+        return;
+      }
       const currentIndex = state.combatants.findIndex((c) => c.tokenId === state.currentTokenId);
       const nextIndex = currentIndex + 1;
 
@@ -701,11 +792,15 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       }
 
       setCombatState(socket.campaignId, state);
-      await broadcastInitiativeState(socket.campaignId);
+      unlock();
+      await broadcastInitiativeState(campaignId);
       logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: socket.campaignId });
     } catch (error) {
+      if (error instanceof GroupInitiativeError || error instanceof SoloRoundError) { socket.emit('error', { message: error.message }); return; }
       logger.error('initiative.next failed', { err: error });
       socket.emit('error', { message: 'Failed to advance initiative' });
+    } finally {
+      unlock();
     }
   });
 
@@ -713,17 +808,35 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
    * INITIATIVE.END — GM ends combat and clears all state.
    */
   socket.on('initiative.end', async () => {
+    const campaignId = socket.campaignId;
+    let locked = false;
+    const unlock = () => {
+      if (locked && campaignId) initiativeCommands.delete(campaignId);
+      locked = false;
+    };
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
       if (!withinCeiling(socket, 'initiative.end')) return;
       if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the GM can end combat' }); return; }
+      if (!campaignId || initiativeCommands.has(campaignId)) {
+        throw new GroupInitiativeError('An initiative command is already being saved.');
+      }
+      initiativeCommands.add(campaignId);
+      locked = true;
 
-      clearCombatState(socket.campaignId);
-      await broadcastInitiativeState(socket.campaignId);
+      const group = getCombatState(campaignId).group;
+      if (group) await releaseRoundCombat(campaignId, group.encounter);
+      clearCombatState(campaignId);
+      unlock();
+      if (group) await sendSoloRoundUpdate(io, campaignId);
+      await broadcastInitiativeState(campaignId);
       logger.info('initiative.end', { campaignId: socket.campaignId });
     } catch (error) {
+      if (error instanceof SoloRoundError) { socket.emit('error', { message: error.message }); return; }
       logger.error('initiative.end failed', { err: error });
       socket.emit('error', { message: 'Failed to end combat' });
+    } finally {
+      unlock();
     }
   });
 

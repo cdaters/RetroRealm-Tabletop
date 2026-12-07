@@ -1,3 +1,6 @@
+import { equippedInventory, wornScores } from '../services/equippedAbilityScores';
+import { z } from 'zod';
+import { weaponEnhancementSchema } from '../game-systems/shadowdark/contentSchema';
 import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { authenticated } from '../middleware/compose';
@@ -510,6 +513,52 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
   }
 });
 
+const weaponSnapshot = z.object({ definition: z.object({
+  category: z.literal('equipment'), id: z.string(), revision: z.number(), weapon: z.record(z.string(), z.unknown()),
+}) });
+const storedWeaponBinding = weaponEnhancementSchema.extend({ profile: z.record(z.string(), z.unknown()) });
+
+// Only the effective numbers leave this endpoint. Names, secret properties and
+// source identities remain in the separately authorized GM item manager.
+router.get('/:id/equipped-armor', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  const character = await prisma.character.findUnique({
+    where: { id: req.params.id },
+    select: { data: true, userId: true, gameSystem: true, campaignId: true,
+      awardedMagicItems: {
+        select: { itemId: true, campaignId: true, provenance: true, armorModifier: true, armorAfterIdentification: true, identified: true } } },
+  });
+  if (character?.gameSystem !== 'SHADOWDARK' || !(await mayReadCharacter(character, req.session.userId!))) {
+    return res.status(404).json({ message: 'Character not found' });
+  }
+  const data = readJsonObject(character.data);
+  const equipped = equippedInventory(data);
+  const awards = character.awardedMagicItems.filter(item => item.campaignId === character.campaignId);
+  const abilityScores = wornScores(equipped, awards);
+  const active = awards.filter(item => item.armorModifier !== null &&
+    equipped.has(item.itemId) && (!item.armorAfterIdentification || item.identified));
+  // Overlapping effects can depend on the particular items. Leave that ruling
+  // to the GM and never write a derived total back into the saved sheet.
+  const review = active.length > 1;
+  const modifier = review ? null : active[0]?.armorModifier ?? 0;
+  const base = typeof data?.ac === 'number' ? data.ac : null;
+  const effective = base !== null && modifier !== null ? base + modifier : null;
+  const weaponBonuses: Record<string, number> = {};
+  for (const item of awards) {
+    if (!equipped.has(item.itemId)) continue;
+    const binding = storedWeaponBinding.safeParse(readJsonObject(item.provenance)?.weaponEnhancement);
+    if (!binding.success || (binding.data.afterIdentification && !item.identified)) continue;
+    const snapshot = weaponSnapshot.safeParse(equipped.get(item.itemId)?.equipment);
+    if (!snapshot.success) continue;
+    const def = snapshot.data.definition;
+    if (def.id === binding.data.baseId && def.revision === binding.data.baseRevision &&
+        isDeepStrictEqual(def.weapon, binding.data.profile)) {
+      weaponBonuses[item.itemId] = binding.data.bonus;
+    }
+  }
+  return res.set('Cache-Control', 'private, no-store').json({ base, modifier, effective, review, ...(Object.keys(abilityScores).length > 0 && { abilityScores }),
+    ...(Object.keys(weaponBonuses).length > 0 && { weaponBonuses }) });
+});
+
 /**
  * GET /api/characters/:id/validate
  * Validate character data against game system schema
@@ -789,7 +838,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     }
     if (inventoryWrite && hasInventoryIds(character.data)) {
       const bound = await prisma.gearLightItem.findMany({ where: { characterId: id }, select: { itemId: true, item: true } });
-      const rows = (sheetData as { inventory?: { itemId?: string }[] }).inventory ?? [];
+      const rows = (sheetData as { inventory?: { itemId?: string; quantity?: number }[] }).inventory ?? [];
+      const magic = await prisma.awardedMagicItem.findMany({ where: { characterId: id }, select: { itemId: true } });
+      const quantities = new Map(rows.map(row => [row.itemId, row.quantity]));
+      if (magic.some(binding => quantities.get(binding.itemId) !== 1))
+        return res.status(409).json({ message: 'Use the GM magic item controls to transfer or consume an awarded item.' });
       if (bound.some(binding => !isDeepStrictEqual(binding.item, rows.find(row => row.itemId === binding.itemId)))) {
         return res.status(409).json({ error: 'Conflict', code: 'CHARACTER_CHANGED', message: 'Use Equipment lights before changing a deployed item.' });
       }

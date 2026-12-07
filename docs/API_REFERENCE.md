@@ -704,7 +704,7 @@ Copy a token template to another campaign. Requires GM role in both the source a
 Export a campaign as a `.cozyvtt` ZIP archive. Requires GM role. Each user may export 20 campaigns an hour, and run one archive operation (export, import or preview) at a time; a request past either answers `429` with a `message` saying so.
 
 **Query params:**
-- `includeAudio` — `true` to include audio assets (default: `false`): the tracks of the campaign's atmosphere periods and its ambient track. An import plays the imported copies.
+- `includeAudio` — `true` to include audio assets (default: `false`): the tracks of the campaign's atmosphere periods and its ambient track. The archive carries reviewed recordings and scene definitions. The receiving campaign starts silent. The GM chooses when to play a track or apply a saved soundscape.
 - `includeTokens` — `false` to exclude tokens on maps (default: `true`)
 
 **Response:** Binary ZIP file with `Content-Type: application/zip` and `Content-Disposition: attachment`, sent as it is made (no `Content-Length`). A campaign whose files would make an archive over 500 MB, the most an import accepts, answers `422` with `error: "Export Too Large"` and a `message` giving the size.
@@ -1954,3 +1954,53 @@ VTT map import while one is running) also answer `429`, with no `Retry-After`:
 send the request again once the first has finished. The WebSocket limits are not
 HTTP responses: an event past its limit is dropped, or answered with one `error`
 event, as the WebSocket guide lists.
+
+### GM encounter groups
+
+`GET /api/campaigns/:campaignId/maps/:id/encounters` lists groups in same-system campaigns where the caller is a GM. `POST` accepts a single `save`, `delete`, `preview`, or `place` command. Saves and deletions use the owning campaign and the expected group revision. A preview resolves creature and NPC-template sources in the destination campaign and returns faces, token footprints, visibility and a review digest. Placement supplies the anchor, reviewed faces, digest and a request UUID. The server checks map geometry and occupancy under the ordinary map lock, appends all creatures and stores the retry receipt in one transaction. The response gives the new token IDs. The normal map refresh filters hidden tokens for each recipient.
+
+### GM treasure parcels
+
+`GET /api/campaigns/:campaignId/treasure-parcels` returns the GM’s campaign parcels and local room and encounter choices. `POST` accepts a revision-checked save, delete, or party-share review. A review returns a share and remainder per denomination and, for Shadowdark, the coin value in copper and optional XP per PC. Reviewing a parcel leaves every sheet untouched.
+
+For Shadowdark, the same endpoint also accepts `preview-award` and `award`. Both supply the saved parcel and revision, recipient character IDs, optional recipient for coin remainders, recipient per item stack, and optional XP override. Confirmation adds the preview digest and a request UUID. The server verifies GM authority and eligible sheet ownership, locks character rows in a consistent order, validates every resulting sheet, and stores every change and the retry receipt together. The recent award ledger is GM-only. Sheet refreshes retain the ordinary per-role projection.
+
+
+### Shadowdark GM magic items
+
+- `GET /api/campaigns/:campaignId/magic-item-catalog?q=...` searches enabled GM definitions and returns up to 24 matches with provenance.
+- `GET /api/characters/:id/equipped-armor` applies the normal character read permissions. It returns saved AC, an eligible adjustment, effective AC and a flag for GM review when multiple effects overlap. The response contains no item details.
+- `GET /api/campaigns/:campaignId/magic-items/:characterId` lists that campaign character’s private item records for its GM.
+- `POST /api/campaigns/:campaignId/magic-items/:characterId` takes an item ID, expected revision and an explicit action. Transfer also takes the recipient character ID. A successful command returns 204. A stale revision, exhausted charge or unavailable recipient returns 409. Identification adds the revealed text to the sheet. Hidden properties and charge records stay out of ordinary character payloads.
+
+Use `GET /api/campaigns/:campaignId/dropped-magic-items?room=…` for a GM-only page of dropped copies. Use `unlinked` for former rooms and `after` for the next page. The item action endpoint accepts `drop` with a campaign room ID and `pickup` for the chosen receiving sheet. Both check the current item revision.
+
+### Campaign ambient layers
+
+`GET /api/campaigns/:campaignId/ambience` returns the server time and playing channels for campaign members. The GM also sees stopped channels and available file selections. `PUT /api/campaigns/:campaignId/ambience/master` accepts a volume between 0 and 1 and the last master revision. The master affects music and every ambient channel. Each channel provides a playback timestamp, offset in milliseconds, loop, volume, fade and revision.
+
+`PUT /api/campaigns/:campaignId/ambience/:slot` lets the current GM play, pause, resume, stop, remove or adjust a channel (1–4). Supply its current revision, or null to play in an empty channel. A stale edit receives 409. A successful edit sends the room an `atmosphere.layers.changed` notification to refresh its mix.
+
+`GET /api/campaigns/:campaignId/ambience/:slot/media/:grant` supports byte ranges. It checks current membership and the active playback grant for that channel on each request.
+
+### Map soundscapes
+
+A current GM can review a map’s saved mixes with `GET /api/campaigns/:campaignId/maps/:mapId/soundscapes`. `PUT` accepts capture, apply and remove on the active map. Each write checks the observed revision. Capture saves a snapshot independently of the running mix. Apply checks the scene’s recordings and map bounds before replacing the music, ambient layers, weather and map sounds in one transaction.
+
+### Campaign soundboard
+
+`GET /api/campaigns/:campaignId/soundboard` returns the current timed voice to a campaign member and includes cue definitions only for the GM. The GM can save, play, stop or remove a cue using `PUT` at the same path with the observed revision. Each trigger creates a new grant. `GET /api/campaigns/:campaignId/soundboard/media/:grant` checks current membership, source availability and the live deadline for each byte-range read.
+
+### Hearing and prepared map sounds
+
+A current GM uses `GET /api/campaigns/:campaignId/maps/:mapId/sound-emitters` to review preparations and `PUT` on the same path to save or remove one. Writes require the observed revision. A new source uses a new source key and a null revision. Each map holds up to four sources.
+
+The optional GM field `zonePoints` holds 3–32 distinct, non-crossing corners in grid coordinates measured from the upper left. Send an explicit `null` to turn a zone back into a fixed source. Overlap plays each eligible source once at its configured volume.
+
+`GET /api/campaigns/:campaignId/hearing` returns the signed-in listener's audible playback URLs, gains and server timeline. The GM hears the public party. Spectators have no personal listening position. Each `GET /api/campaigns/:campaignId/hearing/media/:grant` byte-range read requires current audibility. Source names, coordinates, map links and asset identities stay in the GM preparation view.
+
+### Paired tabletop listening
+
+`GET /api/campaigns/:campaignId/tabletop/audio` accepts the active display bearer credential. It returns the table master level, server time and currently audible playback timelines. Each media URL is scoped to this pairing. The response sets an HTTP-only same-site playback cookie limited to the campaign’s tabletop media path.
+
+`GET /api/campaigns/:campaignId/tabletop/audio/media/:grant` supports byte ranges. The server rechecks the pairing cookie, current eligible recordings, map and public-party hearing on each request. Rotating or revoking the display key retires its listening access.

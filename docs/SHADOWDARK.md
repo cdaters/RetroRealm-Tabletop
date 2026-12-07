@@ -94,7 +94,7 @@ Choose **Custom**, enter a radius in squares, then press **Enter** or **Apply**.
 
 ### Real-time light clocks
 
-Choose **Manage Light Sources** on a token or **Manage light sources** in the **Lights** panel. The Torch, Lantern and Light spell presets use the existing scale-aware single radii and a one-hour fuel supply. The Light spell can be attached to its object token. You can set a custom duration for a table ruling.
+Choose **Manage Lights** on a token or **Manage Lights** in the **Lights** panel. The Torch, Lantern and Light spell presets use the existing scale-aware single radii and a one-hour fuel supply. The Light spell can be attached to its object token. You can set a custom duration for a table ruling.
 
 - **Use shared clock** follows the existing campaign-wide clock. When there is no active shared clock, the first source starts one. A joining source uses only the group's remaining time, and needs enough fuel to cover it.
 - **Douse timed lights and start fresh** puts out existing timed sources in the campaign, including independent ones, and starts a new shared clock with the fresh supply. Existing untimed map lights are unaffected.
@@ -132,9 +132,11 @@ Equip a source-backed weapon in Inventory to see its Combat profile. Select atta
 
 For a class with a daily resource, select its resource source in Magic, then choose **Track**. Spend uses individually and restore them explicitly. A GM adjustment to the maximum can represent additional uses. Printed requirements, targets, damage riders, spell effects and narrative talents remain available for manual adjudication. Character or template JSON includes recorded advances and counters. A historical note or imported calculation grants no token-control or light-management permission.
 
-### Equipment lights on the map
+<a id="equipment-lights-on-the-map"></a>
 
-Open a linked token's menu and choose **Equipment lights**. Players can use a visible token they control during an active session, including a GM-owned character. The equipment list uses definitions approved for this campaign. Handwritten gear remains available for paper play. A GM can place and manage manual lights as before.
+### Carried Light on the map
+
+Open a linked token's menu and choose **Carried Light → Carry Light** to select supplies. Choose **Inspect carried and dropped lights** to see remaining fuel and manage a deployed light. Players can use a visible token they control during an active session, including a GM-owned character. The equipment list uses definitions approved for this campaign. Handwritten gear remains available for paper play. A GM can place and manage manual lights as before.
 
 Lighting one torch separates a physical unit from its stack. It still takes up gear slots until dropped, transferred, extinguished or discarded after burning out. A lantern uses one oil flask. Covering it blocks emission as its clock continues. Dousing saves the remaining fuel for a later relight. Refuel when empty. **Empty and stow lantern** returns the lantern to ordinary inventory and forfeits remaining fuel. Refreshing or switching devices reads the same server clock.
 
@@ -142,7 +144,7 @@ The currently selected eligible character token shows its carried equipment ligh
 
 Sources normally join the active shared clock. The GM can allow separate player clocks in this panel. A player can pick up or transfer within five feet on the same plane. A closed barrier or uncertain path needs a GM ruling. Dropping or handing over a light preserves its identity and deadline. Collect and stow or expend equipment before deleting a map. Drop a held light before unlinking, deleting or moving its token to another map. When a member leaves the campaign, carried sources on their sheets drop at their tokens and keep their deadlines. A GM can recover an orphaned light after its owning character is deleted by an account cascade.
 
-Equipment bindings and action receipts belong to the live database. Campaign archives omit deployed light bindings. Character JSON carries inventory rows. A full restore of a running session requires the matching database and assets. For rollback, restore the pre-upgrade database and images together. The additive equipment migrations preserve prior sheets, maps and manual lights.
+Equipment bindings and action receipts belong to the live database. Select **Include dropped equipment lights** for floor equipment, or include private party sheets and equipment for held items and ownership review. Portable real-time clocks retain their remaining fuel and start paused. Character JSON carries inventory rows. A full restore of a running session requires the matching database and assets. For rollback, restore the pre-upgrade database and images together. The additive equipment migrations preserve prior sheets, maps and manual lights.
 
 The casting workflow records spell checks. Spell duration, targets and the creation of magical Light still require the GM's ruling.
 
@@ -160,4 +162,100 @@ An optional pack `generation` array can describe starting options. Each row refe
 
 A paper-first group can use standalone tokens, the roller and GM-managed lights. Manual characters accept handwritten gear and physical dice. With administrator-approved sources, the same sheet can adopt individual records or use the builder. Core and Cursed Scroll sources can be enabled independently. Legacy packs without generation metadata still support browsing their existing definitions.
 
-Conditional talents and patron boons can need a ruling. Adjudicate the target and duration of magical Light and any uncertain path on the map. Some creature variants, including variable-HP and multi-level entries, need custom stat blocks. Wider magic-item and treasure catalogs remain incomplete. RetroRealm Tabletop `v0.1.0-rc.2` includes reviewed advancement through level ten, the documented offline Shadowdarklings adapter, dedicated tabletop presentation and optional wall collision. Conditional progression still needs manual adjudication. Other external formats and regional illumination remain future work. A campaign archive omits deployed equipment-light records. Use full instance recovery to preserve their identities and deadlines.
+Conditional talents and patron boons can need a ruling. Adjudicate the target and duration of magical Light and any uncertain path on the map. The Creature Library can hold a separate stat block for each fixed variant. For a creature with independently damageable parts, prepare an encounter group with a token for each part. Wider magic-item and treasure catalogs remain incomplete. RetroRealm Tabletop `v0.1.0-rc.2` includes reviewed advancement through level ten, the documented offline Shadowdarklings adapter, dedicated tabletop presentation and optional wall collision. Conditional progression still needs manual adjudication. Regional illumination and personal sight are available in the private 0.2 candidate. Additional external character formats remain on the roadmap. On campaign export, select **Include dropped equipment lights** to take ordinary lanterns and torches lying on maps. The restored copy has its own equipment and clocks. Full instance recovery also preserves held equipment, magical awards and running real-time deadlines.
+
+## Ask the SoloDark Oracle
+
+In a Shadowdark campaign, open **Campaign Info → Solo workspace** and choose **Enable SoloDark tools**. The campaign GM can turn the workspace off again. Enabling it opens the Oracle. The campaign keeps its usual initiative, fuel and luck rules until you choose an optional rule.
+
+Ask a positive yes-or-no question about the situation. Choose how likely a yes answer is. Roll digitally or enter the faces of your physical d20s. The result shows the face kept, any turnabout and whether the result is extreme. On a twist, interpret the change yourself or draw inspiration from a random table. Oracle answers stay inside the workspace and never enter the dice log or campaign chat.
+
+For the original procedure, see [SoloDark by The Arcane Library](https://www.thearcanelibrary.com/products/solodark-solo-rules-for-shadowdark-rpg-pdf), printed pages 9–10.
+
+### Prompts and private notes
+
+Use **Choose prompt tables** to select a verb table and a noun table. Create them in [Random tables](GM_GUIDE.md#random-tables) or import your own table file. Try the original [workshop prompts](../Examples/RandomTables/solo-prompts.json) as a starting point. Draw each half separately with digital or physical dice. Interpret the pair in the context of your scene.
+
+Use **Save answer to private notes** or **Save prompt to private notes** to keep a result. Your copy includes the rolls and leaves space for your interpretation. You can reopen it in **Notes**, add the location or game time, and keep decisions and discoveries in the same note. The note has its own creation and edit times. The campaign does not record rolls automatically.
+
+
+Use **New journal entry** in the solo workspace to record a place, game time and what happened. It saves a private Markdown note. Open **Notes** to edit an entry, search note titles, or download a note as Markdown. If Notes was already open, refresh its list to see new entries.
+
+### Run group initiative
+
+Enable the SoloDark workspace, add a crawler and an opponent to initiative, and choose **Group initiative**. The tracker uses player tokens for the party and NPC tokens for the opposition. Pick one representative from each side. Enter each representative’s initiative modifier and optionally the face of a physical d20. Leave a face blank to roll that die digitally. The higher total goes first. The party goes first on a tie unless the GM chooses another order.
+
+Choose the order of actions within each group at the table. **Next group** ends a group’s turn. Under **Chaos Mode**, use **Roll next round** after both groups have acted. Choose new representatives if needed, then enter or roll both checks for the next round. The tracker rejects a repeat of an already completed group turn. A dedicated display can show the current group and round when it can see a combatant in that group.
+
+This uses official SoloDark V1 group and Chaos initiative (printed page 1). Ordinary initiative remains available with real-time fuel. SoloDark Expanded is an unofficial playtest companion. Its optional procedures can be run with the Oracle, custom tables and journal while their outcomes remain yours to interpret.
+
+### Use round-based lights
+
+In the **Solo workspace**, turn on **Use ten-round fuel** before deploying timed lights. Torch and lantern fuel lasts ten completed rounds in this mode. For a campaign already using timed sources, remove those sources before switching so each clock keeps its original unit. Keep this setting off to use standard Shadowdark real-time fuel.
+
+Choose **Complete exploration round** after everyone finishes their exploration actions. During group initiative or Chaos Mode, advance initiative as usual. Both sides must finish their turns before any fuel is spent. A shared clock spends one round for all of its linked sources. Each independent clock spends one round of its own fuel. Covering a burning lantern hides its light while the fuel keeps burning. Pausing a managed clock stops its fuel use until you resume it.
+
+If the server restarts during an encounter, reopen the **Solo workspace** and choose **Recover round clock**. This ends the interrupted encounter and keeps the last saved fuel. Re-create the encounter in initiative if you want to continue combat. A campaign archive saves the completed round count and remaining rounds on GM-managed lights. Include tokens to keep any lights attached to them. In the imported campaign, a lit torch spends its next round when you advance the clock. A paused clock stays paused. Select **Include dropped equipment lights** to carry ordinary floor lanterns and torches with their remaining rounds. A restored real-time clock starts paused. Resume it when play begins. Include private party sheets and equipment to transfer held equipment, inventory oil and magical awards. Review destination owners during import. Whole-instance recovery retains the original ownership and clock identities.
+
+### Track solo party luck
+
+Under **Solo workspace → Solo party and luck**, choose the campaign characters you control. Mark newly created characters that should begin with luck, then enable the shared party pool. Your party can hold one token per PC. Use **Gameplay roll** to roll digitally or enter physical dice in expression order. A kept natural 20 adds a token when there is room in the pool.
+
+Choose **Spend luck to reroll** for the most recent recorded gameplay roll. Enter fresh physical dice when using that mode. The new total replaces the earlier one. Oracle rolls, talent rolls and character creation stay in their own tools. The party list links to each character sheet. Manual corrections require a reason and appear in the private luck history.
+
+### Explore and keep a journal
+
+Choose a verb table and noun table, then select **Generate prompt** to draw both at once. Use each table’s **Enter physical dice** button when rolling by hand.
+
+In **Exploration tools**, choose a procedure and one of your campaign’s tables. Roll digitally or enter physical dice. Read the result, decide what it means, and save it with your location and notes. A Decider can use a table you have prepared. The repository includes [original Emberwheel exploration tables](../Examples/RandomTables/solo-exploration.json) you can add from **Random tables**. The tools record your interpretation without revealing hidden map information.
+
+Choose **Start game time** when you want to track travel or other elapsed time. Advance the number of minutes you played through. Fuel spends its own completed rounds. Once started, game time is included in new exploration entries.
+
+The **Journal timeline** shows your solo entries in creation order. Select an entry to read it or download its Markdown. Existing entries remain in your private Notes.
+
+### Run variants and multipart creatures
+
+Choose the variant you intend to place in the Creature Library. A prepared encounter can use different variants in the same formation. For a creature whose parts have independent HP, use one NPC token template or creature entry per kind of part. Set the quantity in **Encounters**, check the footprints, then place the group. Damage, conditions and visibility belong to each placed token. Use the initiative tracker to represent the creature’s turn at the table. The GM handles changes such as a destroyed part returning.
+
+Private creature packs appear after the operator installs them and enables the source for the campaign. Import a campaign’s permitted pack from the Creature Library. A private random-table document uses **Random tables → Add tables from a file**. Each file is additive, and table IDs must be unique within the campaign. After rolling, use the result in **Treasure parcels** or select a prepared encounter by name. The returned text may also describe a situation for the GM to adjudicate.
+
+
+### Identify, use or give away an awarded magic item
+
+In **Treasure parcels**, enter an item's visible name and description. Choose **Magic item** and **Track each awarded copy**. Enter its identified name and GM-only properties. Set charges only when the individual item calls for them. For a single-use item, choose **Consume on activation**. The Core rules require the user to consume the entire item for its effect (printed p. 283). Use the item's own procedure for spell checks, effects, curses and recovery.
+
+After confirming the award, open **Manage awarded magic items** and choose the holder. The short identifier distinguishes two copies of the same item. **Reveal name and properties on the sheet** shares that copy's details with the sheet's usual readers. Equipping, using a charge, consuming, recharging or transferring an item requires a separate confirmation. Complete the listed recharge procedure at the table before restoring its charges. The GM adjudicates effects.
+
+To leave an item behind, select **Leave in a keyed room** and confirm the room. For pickup, choose the new holder, search the room, select the physical copy and confirm. **Removed rooms** lists items whose keyed room was deleted. Only the GM sees this room inventory. Picking up preserves identification and spent charges.
+
+Giving an item to another character carries its remaining uses and identification with it and leaves it unequipped. A character-sheet export or copy carries the visible inventory description. The GM's private properties and remaining uses live in the campaign database. For a transfer to another GM, export a native campaign archive with private party sheets and equipment, then review each sheet’s destination owner. An instance backup also preserves the records. For a paper-only find, leave tracking off.
+
+### Prepare a magic item from a content pack
+
+When editing a **Magic item** in a treasure parcel, choose **Browse magic items**. Search by the known name, appearance or source. Review the item's visible description, private properties and attribution, then choose **Use this definition**. Edit the prepared copy to suit your table. Its source must still be enabled at award time. **Use as custom item** detaches the prepared copy from its source.
+
+An operator can supply GM-only definitions in a pack’s optional `magicItems` list. Each entry has a `pack:magic-item:name` identifier, revision, appearance, description, properties and tracking policy. The policy defines the identified name, equipment requirement, consumable behavior, optional charge maximum and recharge procedure. An enabled definition is available in the GM parcel editor. Character and template searches contain only character-facing definitions. A confirmed award retains its source, revision, attribution and printed page in the GM’s item record.
+
+### Equipped armor adjustments
+
+In **Treasure parcels**, a GM preparing a tracked magic item can set **AC adjustment while equipped**. Enter the reviewed adjustment to the character’s usual AC, from −3 to +3. If the item must first be identified, select that option. For effects with other conditions, choose **Manual or none** and use the item’s instructions at the table.
+
+Open the saved character sheet to see effective AC in the summary and Combat tab. Its breakdown gives the sheet value and the adjustment. The editor retains the base AC. Keep ordinary armor, shields and GM adjustments in that base, and enter each magic adjustment only once. Multiple eligible adjustments prompt a GM ruling. Removing, dropping, consuming or transferring an item ends its contribution. A new holder can equip it on their own sheet. Charge use follows the item’s separate activation procedure.
+
+### Mount cargo and animal companions
+
+Create a separate Shadowdark sheet for the animal and open **Inventory** in its editor. Set **Inventory belongs to** to **Mount** or **Companion**. Record its handler, supplies and equipment there. The header identifies the animal and handler. The summary shows carried cargo separately from slots occupied by a rider. Use the rider’s sheet for what the rider carries. The animal keeps its own HP, owner, inventory identities and equipment lights. A GM can give it a tracked item using **Manage awarded magic items**.
+
+Enter the animal’s cargo allowance or opt into **Red Sands mount rules** on a mount. Enter the printed Strength modifier. **Carrying a rider** reserves ten slots for the rider and their carried gear. **Pulling a wagon** adds fifteen slots, removes the rider allowance and uses half movement. Record the free first saddle with a zero-slot override. See Cursed Scroll 2, pp. 28–29, for riding, push, morale and supplies. Movement and those checks are adjudicated at the table.
+
+A **Companion** can independently use the optional PC dying procedure from SoloDark Expanded release 3, section 14A. Record training, injury and other procedures on its sheet. Animals remain outside the SoloDark PC luck pool. Use the ordinary campaign roster and linked tokens for the rider and animal. Position them with the usual map tools. Where a token should contribute no sight, clear **Use this token for vision** in its token settings. The GM moves the rider and mount separately.
+
+### Using an awarded magic weapon
+
+Equip the physical item, open the saved sheet and choose **Combat**. Use **Attack** or **Damage** on the weapon you are using. For physical dice, read the expression on that same row. If two equipped weapons have the same name, their short inventory IDs distinguish them. The printed ordinary enhancement applies to both rolls for that copy (Shadowdark RPG, p. 282).
+
+A tracked item can set a single ability score to 18 while worn. Open the saved sheet to see the effective score and the recorded value. Use the displayed +4 for physical checks. Digital ability checks, weapon attack rolls and spellcasting checks use the effective ability where applicable. Strength changes the ordinary gear-slot allowance. Recorded HP, manually entered AC and advancement stay on the sheet. Removing or transferring the last qualifying copy restores the recorded score. Identification is required only when the definition specifies it. The GM’s item descriptions remain in the item manager.
+
+The GM selects the reviewed magic item from **Treasure parcels → Browse magic items**. Enable both its source and the pack containing the matching ordinary weapon profile before awarding it. The campaign records both revisions when it grants the item. Transfers and pickups retain the physical copy and its remaining charges. Equip it again on the receiving sheet. Keep wearer restrictions, sets and situational effects under GM adjudication unless the selected definition explicitly implements them.
+
+On the Combat tab, **Equipped weapons** shows the attack and damage for each physical weapon. **Equipped armor and shields** lists identified or visible inventory names. **Manual combat record** is for the armor, shield and weapon notes entered by the player. The saved sheet also shows each applicable while-worn score alongside its recorded score.

@@ -7,7 +7,7 @@ through the `pg` driver (`src/config/prismaClient.ts`).
 
 ## Models
 
-The schema is in [`schema.prisma`](./schema.prisma) — 31 models grouped by domain:
+The schema is in [`schema.prisma`](./schema.prisma) — 48 models grouped by domain:
 
 **User & auth**
 - `User` — accounts with optional MFA, which an administrator must turn on within 7 days
@@ -16,7 +16,15 @@ The schema is in [`schema.prisma`](./schema.prisma) — 31 models grouped by dom
 
 **Campaigns & membership**
 - `Campaign` — game-system, vibe settings, spirit-layer config, status, and whether players may draw on the map (`playersMayDraw`, default on)
+- `CampaignSoundCue` — private prepared effects and time-limited campaign playback
+- `MapSoundscape` — reusable private mixes associated with a map
+- `MapSoundEmitter` — private fixed and polygonal map sounds, configuration and playback timelines
+- `CampaignAmbientVoice` — environmental audio slots, playback grants, levels, timelines and optional one-shot expiry
+- `PartyRecovery` — imported private sheet and equipment snapshots awaiting a GM decision, followed by a durable retry receipt
 - `CharacterHandoff` — expiring, version-bound offers of character ownership
+- `CampaignRandomTables` — private versioned campaign tables with atomic nested references
+- `SoloLuck` — explicitly enabled SoloDark party pool and latest eligible gameplay roll
+- `SoloLuckEvent` — private, versioned party and luck audit with command receipts
 - `TabletopDisplay` — revocable read-only presentation and campaign camera
 - `CampaignMembership` — join table with role (`GM`, `PLAYER` or `SPECTATOR`)
 - `CampaignInvitation` — pending/accepted/declined invites
@@ -25,11 +33,20 @@ The schema is in [`schema.prisma`](./schema.prisma) — 31 models grouped by dom
 **Game content**
 - `Character` — flexible JSON-backed character sheets, optionally bound to a campaign + game system
 - `Map` — base + spirit layer, tokens, walls, lights, fog, annotations; per-map switches for fog of war, Global Illumination and explored memory (`fogEnabled`, `globalIllumination`, `explorationEnabled`, all default on so existing maps keep their behaviour); `drawnBackground`, the colour a map drawn in CozyVTT is made in (null for one made from a picture)
+- `AwardedMagicItem` — private properties, source and per-copy use state held by a campaign character or left in a keyed room
+- `TreasureAward` — a durable transaction receipt for a reviewed party award
+- `TreasureParcel` — a private reward with optional room and encounter links
+- `EncounterGroup` — a GM encounter recipe with reusable source references and a revision
+- `EncounterPlacement` — per-map placement receipt for safe retries
+- `MapCollectionOrigin` — original identifiers for rooms, treasure, documents, encounters and creature sources copied to a map
+- `MapIlluminationPlan` — private GM draft polygons and their edit revision. A separately versioned copy of the approved regions drives the paired display and, with explicit GM approval, personal player views. Native imports create private drafts.
+- `MapLocation` — private keyed room data with a separate reviewed discovery for the active map
 - `LightClock` — a campaign-owned shared or independent burn clock with one absolute deadline or paused budget
 - `GearLightItem` — one deployed equipment unit, its map, optional holder and saved inventory row
 - `GearLightReceipt` — a campaign-scoped receipt that makes an equipment action safe to retry
 - `ShadowdarkLibrary` — optional instance-managed content manifest with a revision for concurrent updates
 - `LightCreation` — a campaign-owned source receipt that makes retried creation safe
+- `PathExploration` — bounded compressed pixel masks for a protected map, plane and personal or shared-party perspective
 - `MapExploration` — one player's explored cells on one map; never read when deciding which tokens to send
 - `MapDrawing` — one drawing on one map (a stroke, a shape or a text label): its kind, colours, width and points in whole map pixels from the top-left, who drew it (`authorId`, null once their account is deleted) and who is sent it (`audience`, `ALL` or `GM`). It goes with its map. `layer` is `MARKUP` for everything drawn so far; `GROUND`, `pattern` and `stamp` are kept for GM-drawn map art and not accepted yet
 - `CreatureTemplate` — SRD bestiary + custom creatures (campaign-scoped or global). `source` says which; `createdById` is the author, null for SRD creatures and once the author's account is deleted
@@ -168,3 +185,5 @@ npx prisma migrate reset
 - **MFA backup codes are hashed** with Argon2id before storage (`backend/src/utils/backupCodes.ts`). Plaintext is shown to the user exactly once, at setup or when they regenerate them.
 - **Session data is stored via `express-session` + `connect-pg-simple`**, in the `session` table (`LoginSession` above). The session middleware reads and writes it and makes it if it is missing; the schema describes it so that the migrations make it and `prisma db push` keeps it. Before 1.5.3 no migration made it, so `prisma migrate dev` reported drift on a database the backend had run against and offered to reset it, and `prisma db push` offered to drop the table; on a database that has applied every migration, neither does.
 - **File paths are stored relatively** (e.g. `uploads/maps/global/<uuid>.png`) while `UPLOAD_DIR` is relative, as it is by default. Path-traversal mitigation lives at the upload layer.
+
+One-shot music uses the indexed optional `Campaign.musicEndsAt` deadline. Independent ambient tracks use `CampaignAmbientVoice.endsAt`. Paused and looping tracks have no deadline.

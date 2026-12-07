@@ -1,0 +1,12 @@
+CREATE TABLE "MapLocation" (
+  "id" TEXT PRIMARY KEY,
+  "mapId" TEXT NOT NULL REFERENCES "Map"("id") ON DELETE CASCADE,
+  "number" INTEGER NOT NULL CHECK ("number" BETWEEN 1 AND 999),
+  "title" TEXT NOT NULL,
+  "x" DOUBLE PRECISION NOT NULL,
+  "y" DOUBLE PRECISION NOT NULL,
+  "revision" INTEGER NOT NULL DEFAULT 0,
+  "details" JSONB NOT NULL,
+  "published" JSONB,
+  UNIQUE ("mapId", "number")
+);

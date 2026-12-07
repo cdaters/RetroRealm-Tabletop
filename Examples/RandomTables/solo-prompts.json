@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "tables": [
+    {
+      "id": "workshop-verbs", "name": "Workshop verbs", "kind": "range", "dice": "d6",
+      "entries": [
+        { "from": 1, "to": 2, "text": "Unlatch" },
+        { "from": 3, "to": 4, "text": "Trace" },
+        { "from": 5, "to": 6, "text": "Stow" }
+      ]
+    },
+    {
+      "id": "workshop-nouns", "name": "Workshop nouns", "kind": "range", "dice": "d6",
+      "entries": [
+        { "from": 1, "to": 2, "text": "Counterweight" },
+        { "from": 3, "to": 4, "text": "Watermark" },
+        { "from": 5, "to": 6, "text": "Hinge" }
+      ]
+    }
+  ]
+}

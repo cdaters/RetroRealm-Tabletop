@@ -1,6 +1,7 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
 
+import type { MusicTimeline } from './ambientVoice';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 // ============================================
 // CozyVTT Frontend Type Definitions
@@ -850,6 +851,8 @@ export type CharacterData =
 // ============================================
 
 export interface CampaignMap {
+  commandRevision?: string;
+  regionalPreview?: true;
   id: string;
   campaignId: string;
   name: string;
@@ -874,6 +877,7 @@ export interface CampaignMap {
   globalIllumination?: boolean;
   /** Explored areas are remembered per player. Absent on older payloads means on. */
   explorationEnabled?: boolean;
+  explorePaths?: boolean;
   wallsBlockMovement?: boolean;
   doorReachFeet?: number | null;
   lights?: import('./walls').LightSource[];
@@ -882,6 +886,8 @@ export interface CampaignMap {
 }
 
 export interface Token {
+  /** A server-projected NPC condition shown without numerical hit points. */
+  healthBand?: import('@/utils/tokenMask').MaskableToken['healthBand'];
   id: string;
   characterId: string | null;
   name: string;
@@ -1131,6 +1137,9 @@ export interface CampaignImportPreview {
   tokenTemplateCount: number;
   assetCount: number;
   includesAudio: boolean;
+  privateRoomCount?: number;
+  privateSheetCount?: number;
+  awardReceiptCount?: number;
   totalSizeBytes: number;
 }
 
@@ -1277,6 +1286,7 @@ export interface UpdateMapRequest {
   fogEnabled?: boolean;
   globalIllumination?: boolean;
   explorationEnabled?: boolean;
+  explorePaths?: boolean;
   wallsBlockMovement?: boolean;
   doorReachFeet?: number | null;
 }
@@ -1315,7 +1325,8 @@ export interface CreateTokenRequest {
 }
 
 export interface UpdateTokenRequest {
-  characterLink?: { from: string | null; to: string | null };
+  commandRevision?: string;
+  characterLink?: { from: string | null; to: string | null; restoreOwner?: string };
   name?: string;
   imageUrl?: string;
   position?: Position;
@@ -1367,6 +1378,7 @@ export interface TokenMoveEvent {
 }
 
 export interface TokenMoveEndEvent {
+  commandRevision?: string;
   path?: { x: number; y: number }[];
   tokenId: string;
   mapId: string; // Required - server validates map belongs to authenticated campaign
@@ -1541,12 +1553,14 @@ export interface AtmosphereEffectUpdatedBroadcast {
 }
 
 export interface AtmosphereAudioSetEvent {
+  transport?: 'pause' | 'resume';
+  revision?: string;
   assetId: string | null;
   volume?: number;
   loop?: boolean;
 }
 
-export interface AtmosphereAudioUpdatedBroadcast {
+export interface AtmosphereAudioUpdatedBroadcast extends MusicTimeline {
   assetId: string | null;
   audioUrl: string | null;
   volume: number;
@@ -1669,11 +1683,29 @@ export interface CombatantEntry {
   characterId: string | null;
 }
 
+export type InitiativeSide = 'party' | 'opposition';
+export type GroupChecks = {
+  party: { tokenId: string; modifier: number; face?: number };
+  opposition: { tokenId: string; modifier: number; face?: number };
+  first?: InitiativeSide;
+};
+export type GroupStart = GroupChecks & { policy: 'group' | 'chaos' };
+export type GroupAdvance = { encounter: string; round: number; turn: InitiativeSide; checks?: GroupChecks };
+export type GroupRound = {
+  encounter: string;
+  policy: 'group' | 'chaos';
+  first: InitiativeSide;
+  turn: InitiativeSide;
+  checks: Record<InitiativeSide, { tokenId: string; modifier: number; face: number; total: number }>;
+};
+
 export interface CombatState {
   active: boolean;
   round: number;
   currentTokenId: string | null;
   combatants: CombatantEntry[];
+  group?: GroupRound;
+  groupTurn?: InitiativeSide;
 }
 
 export interface InitiativeAddEvent    { tokenId: string; mapId: string; }

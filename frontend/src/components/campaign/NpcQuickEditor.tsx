@@ -155,13 +155,18 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   // which is the change once stored, or what it was if refused.
   const [hp, showOwnHp, dropOwnHp] = useOwnChange<TokenHp | null>(current.hp ?? null);
   const [showHpBar, showOwnHpBar, dropOwnHpBar] = useOwnChange(current.showHpBar ?? false);
+  const storedHealthStyle = current.metadata?.healthReportStyle;
+  const [healthStyle, showOwnStyle, dropOwnStyle] = useOwnChange(
+    storedHealthStyle === 'words' || storedHealthStyle === 'bar' ? storedHealthStyle : 'hidden');
   const [disposition, showOwnDisposition, dropOwnDisposition] = useOwnChange<TokenDisposition | null>(current.disposition ?? null);
   const [conditions, showOwnConditions, dropOwnConditions] = useOwnChange<string[]>(current.conditions ?? []);
   const [controlledBy, showOwnController, dropOwnController] = useOwnChange<string | null>(current.controlledBy ?? null);
+  const [restoreControlFor, setRestoreControlFor] = useState<string | null>(null);
+  const restoreControl = restoreControlFor === current.id && !current.characterId && !current.controlledBy;
   const [savingLink, setSavingLink] = useState(false);
   const eligibleSheets = campaign?.characters?.filter((sheet) =>
     systemsCompatible(sheet.gameSystem, campaign.gameSystem) &&
-    campaign.memberships?.some((member) => member.userId === sheet.userId)) ?? [];
+    campaign.memberships?.some((member) => member.userId === sheet.userId && (!restoreControl || member.role === 'PLAYER'))) ?? [];
   const controller = tokenControllerStanding(controlledBy, campaign?.memberships);
 
   // Typed text is the GM's from the first key until it is saved, and stays
@@ -266,13 +271,11 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     if (!max || max <= 0) return;
     const newHp: TokenHp = { current: max, max, temp: 0 };
     const shownHp = showOwnHp(newHp);
-    const shownBar = showOwnHpBar(true);
     setEnableHpPrompt(false);
     setNewHpMax('');
-    await saveUpdate({ hp: newHp, showHpBar: true });
+    await saveUpdate({ hp: newHp });
     dropOwnHp(shownHp);
-    dropOwnHpBar(shownBar);
-  }, [newHpMax, saveUpdate, showOwnHp, dropOwnHp, showOwnHpBar, dropOwnHpBar]);
+  }, [newHpMax, saveUpdate, showOwnHp, dropOwnHp]);
 
   // ── Stat block ──
   // Typed into a field at a time, so it is saved once typing pauses, or at
@@ -881,6 +884,20 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   />
                   <span className="text-xs text-stone-gray">Show HP bar to players</span>
                 </label>
+                {!showHpBar && !current.characterId && <label className="mt-2 flex items-center gap-2 text-xs">
+                  Health shown to other players
+                  <select className="input-cozy" value={healthStyle} onChange={async event => {
+                    const value = event.target.value;
+                    if (value !== 'words' && value !== 'bar' && value !== 'hidden') return;
+                    const change = showOwnStyle(value);
+                    await saveUpdate({ metadata: { healthReportStyle: value } });
+                    dropOwnStyle(change);
+                  }}>
+                    <option value="hidden">No health report</option>
+                    <option value="words">Descriptive words</option>
+                    <option value="bar">Three-step health bar</option>
+                  </select>
+                </label>}
               </>
             ) : (
               <div className="glass-panel p-3">
@@ -1172,13 +1189,23 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         </section>
 
         {tokenType === TokenType.PLAYER && <section>
+          {!current.characterId && !current.controlledBy && <label className="mb-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={restoreControl} disabled={savingLink}
+              onChange={e => setRestoreControlFor(e.target.checked ? current.id : null)} />
+            Give the selected sheet’s player control of this token
+          </label>}
           <label className="block text-xs font-semibold text-stone-gray">
             Linked character sheet
             <select className="input-cozy mt-1 w-full text-sm" value={current.characterId ?? ''}
               disabled={savingLink} onChange={async (event) => {
                 setSavingLink(true);
                 try {
-                  await saveUpdate({ characterLink: { from: current.characterId ?? null, to: event.target.value || null } });
+                  const to = event.target.value || null;
+                  const ownerId = eligibleSheets.find(sheet => sheet.id === to)?.userId;
+                  if (restoreControl && !ownerId) return;
+                  const saved = await saveUpdate({ characterLink: { from: current.characterId ?? null, to,
+                    ...(restoreControl && { restoreOwner: ownerId }) } });
+                  if (saved) setRestoreControlFor(null);
                 } finally {
                   setSavingLink(false);
                 }
@@ -1186,7 +1213,8 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               <option value="">No linked sheet</option>
               {current.characterId && !eligibleSheets.some((sheet) => sheet.id === current.characterId) &&
                 <option disabled value={current.characterId}>Previously linked sheet</option>}
-              {eligibleSheets.map((sheet) => <option key={sheet.id} value={sheet.id}>{sheet.name}</option>)}
+              {eligibleSheets.map((sheet) => <option key={sheet.id} value={sheet.id}>{sheet.name}
+                {restoreControl && ' — ' + (campaign?.memberships?.find(m => m.userId === sheet.userId)?.user?.displayName ?? sheet.userId)}</option>)}
             </select>
           </label>
           <p className="mt-1 text-xs text-stone-gray">A linked token uses the sheet’s HP. Unlinking restores its standalone HP.</p>

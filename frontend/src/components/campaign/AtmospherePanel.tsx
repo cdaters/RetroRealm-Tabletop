@@ -1,3 +1,4 @@
+import { SpeakerControls } from './SpeakerControls';
 /**
  * AtmospherePanel
  * Atmosphere & Immersion
@@ -38,6 +39,7 @@ import { formatFileSize } from '@/utils/format';
 import { settableAudioAssets } from '@/utils/audioAssets';
 import { listEveryAsset } from '@/services/assetPages';
 import { currentVibeTrack, stopTarget } from '@/utils/ambientFallback';
+import AmbientMixer from './AmbientMixer';
 import type { Asset } from '@/types';
 
 // ============================================
@@ -118,6 +120,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
 
   const handleAudioSelect = (assetId: string | null) => {
     socket?.emitAtmosphereAudioSet({
+        ...(activeAtmosphereAudio?.revision && { revision: activeAtmosphereAudio.revision }),
       assetId,
       volume: isMuted ? 0 : volume,
       loop,
@@ -136,6 +139,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
   const commitVolume = (newVolume: number) => {
     if (activeAtmosphereAudio) {
       socket?.emitAtmosphereAudioSet({
+        ...(activeAtmosphereAudio?.revision && { revision: activeAtmosphereAudio.revision }),
         assetId: activeAtmosphereAudio.assetId,
         volume: newVolume,
         loop,
@@ -170,6 +174,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
       setVolume(restoreVol);
       if (activeAtmosphereAudio) {
         socket?.emitAtmosphereAudioSet({
+        ...(activeAtmosphereAudio?.revision && { revision: activeAtmosphereAudio.revision }),
           assetId: activeAtmosphereAudio.assetId,
           volume: restoreVol,
           loop,
@@ -181,6 +186,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
       setVolume(0);
       if (activeAtmosphereAudio) {
         socket?.emitAtmosphereAudioSet({
+        ...(activeAtmosphereAudio?.revision && { revision: activeAtmosphereAudio.revision }),
           assetId: activeAtmosphereAudio.assetId,
           volume: 0,
           loop,
@@ -194,6 +200,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
     setLoop(newLoop);
     if (activeAtmosphereAudio) {
       socket?.emitAtmosphereAudioSet({
+        ...(activeAtmosphereAudio?.revision && { revision: activeAtmosphereAudio.revision }),
         assetId: activeAtmosphereAudio.assetId,
         volume: isMuted ? 0 : volume,
         loop: newLoop,
@@ -230,67 +237,17 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
 
       <div className="p-6 space-y-8">
 
-        {/* ============================================
-            Section 1: Particle Overlay
-            ============================================ */}
-        <section>
-          <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide mb-3">
-            Particle Overlay
-          </h3>
 
-          <div className="grid grid-cols-3 gap-2 mb-2">
-            {EFFECT_OPTIONS.map((opt) => {
-              const isActive = activeAtmosphereEffect === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  onClick={() => handleEffectSelect(isActive ? null : opt.id)}
-                  title={opt.description}
-                  className={`flex flex-col items-center gap-2 p-3 rounded-lg border-2 transition-all ${
-                    isActive
-                      ? 'border-moss-green bg-moss-green/10 text-brand-ink'
-                      : 'border-moss-green/20 bg-parchment/50 text-stone-gray hover:border-moss-green/50 hover:bg-moss-green/5'
-                  }`}
-                >
-                  {opt.icon}
-                  <span className="text-xs font-medium">{opt.label}</span>
-                  {isActive && (
-                    <CheckCircle className="w-3 h-3 text-brand-ink" />
-                  )}
-                </button>
-              );
-            })}
-
-            {/* "None" clear button */}
-            <button
-              onClick={() => handleEffectSelect(null)}
-              title="No overlay"
-              className={`flex flex-col items-center gap-2 p-3 rounded-lg border-2 transition-all ${
-                !activeAtmosphereEffect
-                  ? 'border-stone-gray/40 bg-stone-gray/10 text-stone-gray'
-                  : 'border-moss-green/20 bg-parchment/50 text-stone-gray/50 hover:border-stone-gray/40 hover:bg-stone-gray/5'
-              }`}
-            >
-              <Square className="w-5 h-5" />
-              <span className="text-xs font-medium">None</span>
-            </button>
-          </div>
-
-          <p className="text-xs text-warm-gray">
-            {activeAtmosphereEffect
-              ? `Active: ${EFFECT_OPTIONS.find((o) => o.id === activeAtmosphereEffect)?.label ?? activeAtmosphereEffect}. Click again to clear.`
-              : 'No overlay active. Click an effect to apply it to all players.'}
-          </p>
-        </section>
 
         {/* ============================================
             Section 2: Ambient Audio
             ============================================ */}
         <section>
           <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide mb-3">
-            Ambient Audio
+            Music and Vibe
           </h3>
 
+          <SpeakerControls/>
           {/* Now Playing indicator */}
           {activeAtmosphereAudio && (
             <div className="mb-4 p-3 rounded-lg bg-moss-green/10 border border-moss-green/20 flex items-center gap-3">
@@ -307,7 +264,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
                 ))}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold text-brand-ink">Now Playing</p>
+                <p className="text-xs font-semibold text-brand-ink">{activeAtmosphereAudio.paused ? 'Music paused' : 'Now Playing'}</p>
                 <p className="text-xs text-stone-gray truncate">
                   {audioAssets.find((a) => a.id === activeAtmosphereAudio.assetId)?.name ?? 'Audio Track'}
                 </p>
@@ -323,6 +280,12 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
             </div>
           )}
 
+          {activeAtmosphereAudio && <button type="button" className="mb-3 min-h-9 rounded border border-moss-green/30 px-3 text-sm"
+            onClick={() => socket?.emitAtmosphereAudioSet({ assetId: activeAtmosphereAudio.assetId,
+              revision: activeAtmosphereAudio.revision, transport: activeAtmosphereAudio.paused ? 'resume' : 'pause',
+              volume: activeAtmosphereAudio.volume, loop: activeAtmosphereAudio.loop })}>
+            {activeAtmosphereAudio.paused ? 'Resume music' : 'Pause music'}
+          </button>}
           {/* Volume controls (only shown when audio is active) */}
           {activeAtmosphereAudio && (
             <div className="mb-4 p-3 rounded-lg bg-parchment border border-moss-green/20 space-y-3">
@@ -447,10 +410,59 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
           </div>
         </section>
 
+        <AmbientMixer assets={audioAssets} />
+
+        <details className="rounded border border-brand/20 p-2">
+          <summary className="cursor-pointer font-medium">Particle Overlay</summary>
+          <div className="grid grid-cols-3 gap-2 mb-2">
+            {EFFECT_OPTIONS.map((opt) => {
+              const isActive = activeAtmosphereEffect === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  onClick={() => handleEffectSelect(isActive ? null : opt.id)}
+                  title={opt.description}
+                  className={`flex flex-col items-center gap-2 p-3 rounded-lg border-2 transition-all ${
+                    isActive
+                      ? 'border-moss-green bg-moss-green/10 text-brand-ink'
+                      : 'border-moss-green/20 bg-parchment/50 text-stone-gray hover:border-moss-green/50 hover:bg-moss-green/5'
+                  }`}
+                >
+                  {opt.icon}
+                  <span className="text-xs font-medium">{opt.label}</span>
+                  {isActive && (
+                    <CheckCircle className="w-3 h-3 text-brand-ink" />
+                  )}
+                </button>
+              );
+            })}
+
+            {/* "None" clear button */}
+            <button
+              onClick={() => handleEffectSelect(null)}
+              title="No overlay"
+              className={`flex flex-col items-center gap-2 p-3 rounded-lg border-2 transition-all ${
+                !activeAtmosphereEffect
+                  ? 'border-stone-gray/40 bg-stone-gray/10 text-stone-gray'
+                  : 'border-moss-green/20 bg-parchment/50 text-stone-gray/50 hover:border-stone-gray/40 hover:bg-stone-gray/5'
+              }`}
+            >
+              <Square className="w-5 h-5" />
+              <span className="text-xs font-medium">None</span>
+            </button>
+          </div>
+
+          <p className="text-xs text-warm-gray">
+            {activeAtmosphereEffect
+              ? `Active: ${EFFECT_OPTIONS.find((o) => o.id === activeAtmosphereEffect)?.label ?? activeAtmosphereEffect}. Click again to clear.`
+              : 'No overlay active. Click an effect to apply it to all players.'}
+          </p>
+        </details>
+
         {/* Info note */}
         <div className="p-3 rounded-lg bg-moss-green/5 border border-moss-green/15">
           <p className="text-xs text-stone-gray">
-            Effects and audio sync to all players in real time. Players can mute audio locally using their browser tab. Atmosphere state is restored when players rejoin.
+            Effects and audio sync to all players in real time. Players can mute sound on their own device from the table. Atmosphere state is restored when players rejoin.
           </p>
         </div>
 

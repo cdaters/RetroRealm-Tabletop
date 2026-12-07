@@ -103,6 +103,21 @@ describe('dice.roll with an acknowledgement', () => {
     const seen = waitForEvent<{ expression: string; characterName: string | null }>(gm, 'dice.rolled');
     expect((await player.timeout(3000).emitWithAck('dice.roll', check)).ok).toBe(true);
     expect(await seen).toMatchObject({ expression: '2d20kh1+3', characterName: null });
+    const itemId = randomUUID();
+    await prisma.awardedMagicItem.create({ data: {
+      itemId, campaignId, characterId: sheet.id, publicName: 'Braided cord', identifiedName: 'Knot of iron',
+      properties: 'Private test', requiresEquipped: true, consumable: false, recharge: '',
+      provenance: { wornAbility: { stat: 'str', score: 18 } },
+    } });
+    const setEquipped = (equipped: boolean) => prisma.character.update({ where: { id: sheet.id }, data: {
+      data: { stats: { str: 16 }, inventory: [{ itemId, equipped, quantity: 1 }] },
+    } });
+    for (const [equipped, expression] of [[true, '2d20kh1+4'], [false, '2d20kh1+3']] as const) {
+      await setEquipped(equipped);
+      const result = waitForEvent<{ expression: string }>(gm, 'dice.rolled');
+      expect((await player.timeout(3000).emitWithAck('dice.roll', check)).ok).toBe(true);
+      expect(await result).toMatchObject({ expression, characterName: null });
+    }
     const count = await prisma.diceRoll.count({ where: { campaignId } });
     for (const request of [{ ...check, expression: '1d20+99' }, { ...check, tokenId: randomUUID() }, { ...check, ability: 'dex' }]) {
       expect((await player.timeout(3000).emitWithAck('dice.roll', request)).ok).toBe(false);

@@ -45,6 +45,7 @@ interface OpenedValues {
   fogEnabled: boolean;
   globalIllumination: boolean;
   explorationEnabled: boolean;
+  explorePaths: boolean;
   wallsBlockMovement: boolean;
   doorReachFeet: number | null;
 }
@@ -63,6 +64,7 @@ function openedValues(map: CampaignMap): OpenedValues {
     fogEnabled: map.fogEnabled ?? true,
     globalIllumination: map.globalIllumination ?? true,
     explorationEnabled: map.explorationEnabled ?? true,
+    explorePaths: map.explorePaths ?? false,
     wallsBlockMovement: map.wallsBlockMovement ?? false,
     doorReachFeet: map.doorReachFeet ?? null,
   };
@@ -96,6 +98,7 @@ export default function EditMapModal({
   const [lightingEnabled, setLightingEnabled] = useState(false);
   const [fogEnabled, setFogEnabled] = useState(true);
   const [globalIllumination, setGlobalIllumination] = useState(true);
+  const [explorePaths, setExplorePaths] = useState(false);
   const [explorationEnabled, setExplorationEnabled] = useState(true);
   const [wallsBlockMovement, setWallsBlockMovement] = useState(false);
   const [doorReachFeet, setDoorReachFeet] = useState<number | null>(null);
@@ -138,6 +141,7 @@ export default function EditMapModal({
       setFogEnabled(map.fogEnabled ?? true);
       setGlobalIllumination(map.globalIllumination ?? true);
       setExplorationEnabled(map.explorationEnabled ?? true);
+      setExplorePaths(map.explorePaths ?? false);
       setWallsBlockMovement(map.wallsBlockMovement ?? false);
       setDoorReachFeet(map.doorReachFeet ?? null);
       setPreviewZoom(1);
@@ -211,6 +215,7 @@ export default function EditMapModal({
         fogEnabled,
         globalIllumination,
         explorationEnabled,
+        explorePaths,
         wallsBlockMovement,
         doorReachFeet,
       };
@@ -586,6 +591,11 @@ export default function EditMapModal({
                       </label>
                     </div>
                   </div>
+                  <label className="flex items-start gap-3">
+                    <input type="checkbox" checked={explorePaths} disabled={!lightingEnabled || !explorationEnabled}
+                      onChange={e => setExplorePaths(e.target.checked)} className="mt-1 accent-moss-green" />
+                    <span>Remember travelled paths<small className="block">Use protected artwork and remember terrain seen along completed moves. Turning this off clears path memory.</small></span>
+                  </label>
                   <div>
                     {/* Fog of War */}
                     <div className="py-2">

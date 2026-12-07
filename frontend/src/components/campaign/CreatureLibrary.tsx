@@ -315,7 +315,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         displayMode: creature.displayMode || 'pog',
         disposition: creature.disposition,
         hp: { current: hpMax, max: hpMax, temp: 0 },
-        showHpBar: true,
+        showHpBar: false,
         visible: true,
         controlledBy: null,
         conditions: [],

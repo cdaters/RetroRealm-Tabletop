@@ -56,3 +56,11 @@ describe('pictureFor', () => {
     expect(pictureFor(null, { id: 'map-a', imageUrl: '/api/assets/maps/x' })).toBeNull();
   });
 });
+
+it('drops previously decoded art while a protected terrain or role change is loading', () => {
+  const base = '/api/campaigns/table/maps/scene/terrain?v=';
+  const old = { mapId: 'scene', url: base + 'before', image: 'previous sight' };
+  expect(pictureFor(old, { id: 'scene', imageUrl: base + 'after' })).toBeNull();
+  expect(pictureFor({ ...old, url: '/api/assets/maps/example' }, { id: 'scene', imageUrl: base + 'after' })).toBeNull();
+  expect(pictureFor(old, { id: 'scene', imageUrl: old.url })).toBe('previous sight');
+});

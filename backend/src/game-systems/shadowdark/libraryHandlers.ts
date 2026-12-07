@@ -74,6 +74,16 @@ export const setCampaignPacks = handle(async (req, res) => {
   res.status(204).end();
 });
 
+export const searchCampaignMagicItems = handle(async (req, res) => {
+  const campaignId = req.params.campaignId;
+  const query = z.string().trim().max(160).parse(req.query.q ?? '').toLowerCase();
+  const { registry } = await campaignLibrary(campaignId);
+  const matches = registry.gmMagicItems(campaignId).filter(item =>
+    [item.policy.identifiedName, item.appearance, item.source].some(text => text.toLowerCase().includes(query)));
+  matches.sort((a, b) => a.policy.identifiedName.localeCompare(b.policy.identifiedName) || a.id.localeCompare(b.id));
+  res.set('Cache-Control', 'private, no-store').json({ items: matches.slice(0, 24), more: matches.length > 24 });
+});
+
 export const importCampaignCreatures = handle(async (req, res) => {
   const { id, revision: expected } = z.strictObject({ id: packId, revision }).parse(req.body);
   const campaign = req.params.campaignId;

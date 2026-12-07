@@ -16,7 +16,7 @@ function localDeadline(clock: LightClockSnapshot, now: number): number {
 
 export function burnTimeLeft(light: ManagedLight, now: number): number {
   if (light.clock?.deadline != null) return Math.max(0, localDeadline(light.clock, now) - now);
-  return light.clock?.remainingMs ?? light.management.fuel?.remainingMs ?? 0;
+  return light.clock?.remainingRounds ?? light.management.fuel?.remainingRounds ?? light.clock?.remainingMs ?? light.management.fuel?.remainingMs ?? 0;
 }
 
 export function lightStatus(light: ManagedLight, now: number): string {
@@ -24,9 +24,10 @@ export function lightStatus(light: ManagedLight, now: number): string {
   if (!fuel) return light.enabled ? 'Enabled' : 'Disabled';
   const remaining = burnTimeLeft(light, now);
   if (!remaining) return 'Exhausted';
-  if (!light.clock) return remaining === fuel.durationMs ? 'Ready' : 'Doused';
-  if (!light.enabled) return light.clock.deadline === null ? 'Covered · paused' : 'Covered · burning';
-  return light.clock.deadline === null ? 'Paused' : 'Burning';
+  if (!light.clock) return remaining === (fuel.durationRounds ?? fuel.durationMs) ? 'Ready' : 'Doused';
+  const paused = light.clock.roundPaused ?? (light.clock.deadline === null);
+  if (!light.enabled) return paused ? 'Covered · paused' : 'Covered · burning';
+  return paused ? 'Paused' : 'Burning';
 }
 
 export function useManagedLightGeometry(

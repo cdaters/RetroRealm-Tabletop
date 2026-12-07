@@ -142,7 +142,14 @@ def read_inventory():
                 continue
             if method not in METHODS + ('all', 'route'):
                 continue
-            route = re.match(r'\s*' + PATH, code[m.end():])
+            expr = arguments(code, m.end() - 1).split(',', 1)[0].strip()
+            # A router may reuse a literal module-level base with a literal suffix.
+            alias = re.fullmatch(r"(\w+)(?:\s*\+\s*('[^']*'))?", expr)
+            if alias:
+                base = re.search(r"^const " + re.escape(alias[1]) + r"\s*=\s*'([^']*)';", code[:m.start()], re.M)
+                if base:
+                    expr = repr(base[1] + (alias[2] or "''")[1:-1])
+            route = re.fullmatch(PATH, expr)
             if method in METHODS and route:
                 p = literal(route, 1)
                 found.add(f"{method.upper()} {(prefix + ('' if p == '/' else p)).replace('//', '/')}")

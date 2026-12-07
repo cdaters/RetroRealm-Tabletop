@@ -99,6 +99,27 @@ beforeEach(() => {
 const menuItem = (name: string) => screen.queryByRole('button', { name });
 
 describe("a combatant's right-click menu", () => {
+  it.each([
+    ['GM', 'map-1', true], ['GM', 'another-map', false], ['GM', null, false], ['PLAYER', 'map-1', false],
+  ] as const)('offers map inspection to %s with the visible reference map %s', (role, referenceMapId, allowed) => {
+    seat.role = role;
+    const open = vi.fn().mockReturnValue(true);
+    useGameStore.getState().setTokens([token('g', 'Goblin', {statBlock: {
+      ac: 12, speed: 'near', abilities: {str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10},
+    }})]);
+    render(<InitiativeTracker referenceMapId={referenceMapId} openReference={open} />);
+    fireEvent.contextMenu(screen.getByText('Goblin'));
+    const command = menuItem('Inspect stat block');
+    if (allowed) {
+      expect(command).toBeInTheDocument();
+      fireEvent.click(command!);
+      expect(open).toHaveBeenCalledWith('g');
+    } else {
+      expect(command).not.toBeInTheDocument();
+      expect(open).not.toHaveBeenCalled();
+    }
+  });
+
   it("offers a player their own character's sheet and rolls", async () => {
     render(<InitiativeTracker />);
 

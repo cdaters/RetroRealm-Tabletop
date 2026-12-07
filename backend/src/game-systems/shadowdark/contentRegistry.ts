@@ -80,6 +80,12 @@ export function createContentRegistry(input: unknown) {
       if (creatureIds.has(creature.id)) throw new Error(`${creature.id}: duplicate creature`);
       creatureIds.add(creature.id);
     }
+    const magicIds = new Set<string>();
+    for (const item of pack.magicItems ?? []) {
+      if (!item.id.startsWith(pack.id + ':magic-item:') || magicIds.has(item.id))
+        throw new Error(item.id + ': expected a distinct magic-item identifier in ' + pack.id);
+      magicIds.add(item.id);
+    }
     for (const definition of pack.definitions) {
       if (!definition.id.startsWith(`${pack.id}:`)) throw new Error(`${definition.id}: expected namespace ${pack.id}`);
       if (definitions.has(definition.id)) throw new Error(`${definition.id}: duplicate definition or conflicting revisions`);
@@ -140,6 +146,12 @@ export function createContentRegistry(input: unknown) {
         }),
         definitions: [...available].sort().map(id => contentSnapshotSchema.parse(definitions.get(id))),
       };
+    },
+    gmMagicItems(profile: string) {
+      const enabled = enabledSources(profile, true);
+      return manifest.packs.filter(pack => enabled.has(pack.id)).flatMap(pack => (pack.magicItems ?? []).map(item => ({
+        ...item, source: pack.name, packVersion: pack.version, sourceVersion: pack.sourceVersion, attribution: pack.attribution,
+      })));
     },
     creaturePacks(profile: string) {
       const enabled = enabledSources(profile, true);

@@ -17,7 +17,8 @@
 // ============================================
 
 import { useId } from 'react';
-import { BookOpen, Keyboard, Settings } from 'lucide-react';
+import { BookOpen, Keyboard, Settings, Volume2, VolumeX } from 'lucide-react';
+import { toggleAtmosphereMute, useAtmosphereMute } from '@/hooks/useAtmosphereMute';
 import { useCampaign } from '@/contexts/CampaignContext';
 import type { MenuAction } from '@/components/ui/menu';
 import { TOOL_GROUPS, type SessionToolKey } from '@/components/campaign/SessionToolbar';
@@ -77,11 +78,13 @@ export default function MoreSheet({
   edges,
   id,
 }: MoreSheetProps) {
+  const muted = useAtmosphereMute();
   const { userRole } = useCampaign();
 
   const atTheTable = [
     ...MORE_PANELS.map((panel) => action(panel, SESSION_TAB_LOOKS[panel].label, SESSION_TAB_LOOKS[panel].icon, () => onOpenPanel(panel))),
     action('documents', 'Documents', BookOpen, onOpenDocuments),
+    action('device-audio', muted ? 'Unmute sound on this device' : 'Mute sound on this device', muted ? VolumeX : Volume2, toggleAtmosphereMute),
     action('shortcuts', 'Shortcuts', Keyboard, onOpenShortcuts),
   ];
   const gmTools = TOOL_GROUPS.flat().map(({ key, label, icon }) =>

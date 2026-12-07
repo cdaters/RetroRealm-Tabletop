@@ -24,6 +24,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
+import { downloadTextFile } from '@/utils/download';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { PersonalNoteSummary } from '@/types';
 import '@/styles/note-markdown.css';
@@ -57,6 +58,7 @@ export default function PersonalNotes() {
   const { campaign } = useCampaign();
   const campaignId = campaign?.id;
 
+  const [search, setSearch] = useState('');
   const [notes, setNotes] = useState<PersonalNoteSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [content, setContent] = useState('');
@@ -279,6 +281,8 @@ export default function PersonalNotes() {
   const unsaved =
     selectedId !== null && isUnsaved({ noteId: selectedId, title, content }, savedSnapshot);
   const nearLimit = content.length > MAX_CONTENT * 0.9;
+  const query = search.trim().toLocaleLowerCase();
+  const visibleNotes = notes.filter(note => note.id === selectedId || note.title.toLocaleLowerCase().includes(query));
 
   return (
     <>
@@ -293,6 +297,11 @@ export default function PersonalNotes() {
       />
 
       <div className="h-full flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <input type="search" aria-label="Search note titles" placeholder="Search note titles" value={search}
+            onChange={event => setSearch(event.target.value)} className="input-cozy min-w-0 flex-1" />
+          <button type="button" className="shrink-0 text-sm underline" onClick={() => void loadList()}>Refresh notes</button>
+        </div>
         {/* Picker */}
         <div className="flex items-center gap-2">
           <NotebookPen className="w-4 h-4 text-accent-ink shrink-0" />
@@ -303,9 +312,9 @@ export default function PersonalNotes() {
             className="flex-1 min-w-0 px-2 py-1.5 text-sm border border-warm-amber/30 rounded-cozy bg-parchment/60 focus:outline-hidden focus:ring-2 focus:ring-warm-amber"
           >
             <option value="" disabled>
-              {notes.length ? 'Choose a note…' : 'No notes yet'}
+              {visibleNotes.length ? 'Choose a note…' : query ? 'No matching notes' : 'No notes yet'}
             </option>
-            {notes.map((note) => (
+            {visibleNotes.map((note) => (
               <option key={note.id} value={note.id}>
                 {note.title}
               </option>
@@ -359,6 +368,11 @@ export default function PersonalNotes() {
                 <Trash2 className="w-4 h-4" />
               </button>
             </div>
+
+            {!loading && <button type="button" className="self-start text-sm underline" onClick={() => {
+              const filename = title.trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'campaign-note';
+              downloadTextFile(`${filename}.md`, `# ${title.trim() || 'Campaign note'}\n\n${content}\n`, 'text/markdown');
+            }}>Download note</button>}
 
             {loading ? (
               <div className="flex-1 flex items-center justify-center text-warm-gray">

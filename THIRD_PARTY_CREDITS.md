@@ -92,3 +92,7 @@ CozyVTT is built on widely-used open-source libraries distributed under permissi
 | [sharp](https://github.com/lovell/sharp) | Picture thumbnails, and picture sizes for Universal VTT export | Apache-2.0 |
 
 The tools that only build or test the app include [Lightning CSS](https://lightningcss.dev/), which Tailwind CSS and Vite use to build and minify the stylesheet, under the Mozilla Public License 2.0 (MPL-2.0), and caniuse-lite, the browser-support data from [Can I Use](https://caniuse.com/) that the linter's React Hooks rules bring in through Babel, under the Creative Commons Attribution 4.0 International License (CC-BY-4.0). Both are used unmodified while the app is built or tested, and none of their code or data is part of an instance.
+
+## Atlas VTT
+
+The Markdown table cell splitter and the CSV/TSV record reader in `frontend/src/utils/tableImport/` are adapted from Atlas VTT by Fabian Urbanek and contributors under AGPL-3.0-only. The adapted code uses RetroRealm’s two-column table draft and validation. [Reviewed Atlas VTT source](https://github.com/atlas-vtt/atlas-vtt/tree/a0eb5c246252c7202db86e04624f3453ff25f273/src/app/randomTables)

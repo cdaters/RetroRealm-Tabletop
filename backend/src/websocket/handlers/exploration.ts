@@ -8,8 +8,8 @@
 // fog.
 //
 // The server NEVER reads MapExploration when deciding which tokens to send:
-// exploration only greys in map artwork every client already holds. A forged
-// reveal can therefore show a player nothing they were not already given.
+// these legacy cell reports grey artwork already delivered to an ordinary map.
+// A protected scene only serves server-projected terrain and excludes these reports.
 // See filterTokensByLighting.
 // ============================================
 
@@ -21,14 +21,14 @@ import { MAX_EXPLORATION_REPORT_CELLS, MAX_FOG_CELLS } from '../../validators/ma
 import type { FogState } from '../../types/walls';
 import logger from '../../utils/logger';
 import { emitToMapReaders } from '../utils';
-import { explorationRevealLimiter, limiterKey, stateRequestAllowed, withinCeiling, loadFogState, applyWsFogOperation, revealedCellIndices, broadcastExplorationState, fogFits, FogTooLargeError } from '../shared';
+import { explorationRevealLimiter, limiterKey, stateRequestAllowed, withinCeiling, loadFogState, applyWsFogOperation, revealedCellIndices, broadcastExplorationState, broadcastMapData, fogFits, FogTooLargeError } from '../shared';
 import { emitNewestState } from '../outgoingQueue';
 import { toJson } from '../../utils/prisma-json';
 import { canReadMap } from '../../services/permissions';
 import { inBackgroundAfter, type WaitingWork } from '../../utils/backgroundWork';
 
 const MAP_SELECT = {
-  campaignId: true, explorationEnabled: true, width: true, height: true, gridSize: true,
+  campaignId: true, explorationEnabled: true, protectedArtwork: true, width: true, height: true, gridSize: true,
   campaign: { select: { currentMapId: true } },
 } as const;
 
@@ -95,7 +95,7 @@ async function writeQueuedReveal(io: Server, key: string, queued: QueuedReveal):
     // Read again: memory can be turned off, or the map moved or resized past
     // what memory can hold, within the second.
     const map = await prisma.map.findUnique({ where: { id: mapId }, select: MAP_SELECT });
-    if (!map || map.campaignId !== campaignId || !map.explorationEnabled || !fogFits(map)) return;
+    if (!map || map.campaignId !== campaignId || map.protectedArtwork || !map.explorationEnabled || !fogFits(map)) return;
     // Cells already remembered, which is what the page reports most of the
     // time it moves about known ground, are not worth a lock or a write.
     const held = await prisma.mapExploration.findUnique({ where: { mapId_userId: { mapId, userId } }, select: { explored: true } });
@@ -106,6 +106,13 @@ async function writeQueuedReveal(io: Server, key: string, queued: QueuedReveal):
     // the lock is released when the transaction ends.
     const cellsNow = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${mapId}), hashtext(${userId}))`;
+      // Hold the map row while writing. A queued ordinary report can arrive
+      // in the same second that the GM approves protected artwork or resizes the grid.
+      const ordinary = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Map" WHERE id = ${mapId} AND "campaignId" = ${campaignId}
+          AND NOT "protectedArtwork" AND "explorationEnabled"
+          AND width = ${map.width} AND height = ${map.height} AND "gridSize" = ${map.gridSize} FOR SHARE`;
+      if (!ordinary.length) return null;
       const row = await tx.mapExploration.findUnique({
         where: { mapId_userId: { mapId, userId } },
         select: { explored: true },
@@ -187,7 +194,7 @@ export function registerExplorationHandlers(io: Server, socket: AuthenticatedSoc
       // shows socket errors in the dice panel.
       const map = await prisma.map.findUnique({ where: { id: mapId }, select: MAP_SELECT });
       if (!map || map.campaignId !== socket.campaignId || !canReadMap(socket.role, mapId, map.campaign.currentMapId)) return;
-      if (!map.explorationEnabled) return;
+      if (!map.explorationEnabled || map.protectedArtwork) return;
       // A map stored before the size limits can be too large to remember.
       // exploration:request says so; this one is sent by the page as vision
       // moves, so it is dropped without a word.
@@ -244,8 +251,10 @@ export function registerExplorationHandlers(io: Server, socket: AuthenticatedSoc
       if (!canReadMap(socket.role, mapId, map.campaign.currentMapId)) return;
       if (!map.explorationEnabled) return;
 
-      const row = await prisma.mapExploration.findUnique({
-        where: { mapId_userId: { mapId, userId } },
+      // An ordinary map can acquire protection between these two reads.
+      // Returning an empty state clears earlier ordinary shading on reconnect.
+      const row = map.protectedArtwork ? null : await prisma.mapExploration.findFirst({
+        where: { mapId, userId, map: { protectedArtwork: false } },
         select: { explored: true },
       });
       const explored: FogState = loadFogState(map, (row?.explored as FogState | null) ?? null);
@@ -285,13 +294,18 @@ export function registerExplorationHandlers(io: Server, socket: AuthenticatedSoc
       // holds: a write that had read the old row before the delete wrote it
       // back after, and the player kept what the GM cleared. In a fixed
       // order, so two resets cannot wait on each other.
-      await prisma.$transaction(async (tx) => {
+      const refreshed = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${mapId}))`;
         const rows = await tx.mapExploration.findMany({ where: { mapId }, select: { userId: true }, orderBy: { userId: 'asc' } });
         for (const { userId } of rows) {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${mapId}), hashtext(${userId}))`;
         }
         await tx.mapExploration.deleteMany({ where: { mapId } });
+        const cleared = await tx.pathExploration.deleteMany({ where: { mapId } });
+        if (cleared.count) return tx.map.update({ where: { id: mapId }, data: { explorationVersions: {} } });
+        return null;
       });
+      if (refreshed) await broadcastMapData(io, socket.campaignId, refreshed);
       await emitToMapReaders(io, socket.campaignId, mapId, 'exploration:state', { mapId, userId: null, cells: [] });
     } catch (error) {
       logger.error('exploration:reset failed', { err: error });

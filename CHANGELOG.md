@@ -1,5 +1,9 @@
 # Changelog
 
+## RetroRealm Tabletop 0.2.0-rc.1 · proposed
+
+Solo players can run an Oracle and round-based lights. GMs can prepare keyed rooms, encounters, awards and portable packages. Players gain regional sight, remembered paths and perspective-specific audio. A paired display can serve as the room speaker and hold a measured miniature scale. [Acceptance, installation and upgrade](docs/RELEASE_0_2.md).
+
 ## RetroRealm Tabletop 0.1.0-rc.2 · public prerelease
 
 The approved RetroRealm R-bearing D20 now identifies the application and installable icons. The companion flame emblem appears in the Shadowdark guide and roadmap. Operators can keep their existing artwork or adopt individual defaults in appearance settings.

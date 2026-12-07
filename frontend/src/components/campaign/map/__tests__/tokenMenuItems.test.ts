@@ -21,7 +21,7 @@ function token(extra: Partial<Token> = {}): Token {
 /** A spy that stands in for any of the actions. */
 const spy = () => vi.fn<(...args: unknown[]) => void>();
 
-function actions(): Record<Exclude<keyof TokenMenuActions, 'manageLights'>, Mock<(...args: unknown[]) => void>> {
+function actions(): Record<Exclude<keyof TokenMenuActions, 'manageLights' | 'inspectCreature'>, Mock<(...args: unknown[]) => void>> {
   return {
     gearLights: spy(), viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(),
@@ -73,7 +73,13 @@ describe('what a viewer who is not the GM is offered', () => {
     const callbacks = actions();
     const items = tokenMenuItems(pc, context({ role: CampaignRole.PLAYER, mayUseGearLights: true, actions: callbacks }));
     const item = commandOf(items, 'gear-lights');
-    expect(item.label).toBe('Equipment lights');
+    expect(item.label).toBe('Carried Light');
+    expect(item.children?.map(child => child.label)).toEqual(['Carry Light', 'Inspect carried and dropped lights']);
+    item.children?.[0].run();
+    expect(callbacks.gearLights).toHaveBeenCalledWith(pc, 'supplies');
+    item.children?.[1].run();
+    expect(callbacks.gearLights).toHaveBeenCalledWith(pc, 'sources');
+    expect(tokenMenuHasItems(pc, context({ role: CampaignRole.PLAYER, mayUseGearLights: true, mayRotate: false }))).toBe(true);
   });
 
   it('offers no sheet or roll for a token with no character, whatever the context says', () => {
@@ -83,6 +89,18 @@ describe('what a viewer who is not the GM is offered', () => {
 });
 
 describe("the GM's items", () => {
+  it('opens the private reference only for a GM inspecting an NPC with a stat block', () => {
+    const creature = token({ statBlock: { ac: 12, speed: 'near', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } } });
+    const inspectCreature = spy();
+    const ctx = context({ actions: { ...actions(), inspectCreature } });
+    commandOf(tokenMenuItems(creature, ctx), 'inspect-creature').run?.();
+    expect(inspectCreature).toHaveBeenCalledWith(creature);
+    for (const role of [CampaignRole.PLAYER, CampaignRole.SPECTATOR, null]) {
+      expect(ids(tokenMenuItems(creature, { ...ctx, role }))).not.toContain('inspect-creature');
+    }
+    expect(ids(tokenMenuItems(token(), ctx))).not.toContain('inspect-creature');
+  });
+
   it('on a creature: the turns, its Roll..., then every GM item with the rules between', () => {
     const items = tokenMenuItems(token(), context());
     expect(labels(items)).toEqual(['Rotate Left', 'Rotate Right', 'Roll...', ...GM_ITEMS]);

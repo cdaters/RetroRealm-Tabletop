@@ -106,6 +106,14 @@ function App() {
             }
           />
           <Route
+            path="/campaigns/:id/my-sight"
+            element={
+              <ProtectedRoute>
+                <TabletopPage personal />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/campaigns/:id"
             element={
               <ProtectedRoute>

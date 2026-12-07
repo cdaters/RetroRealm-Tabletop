@@ -12,6 +12,8 @@ Run a tabletop RPG campaign from your browser. Bring paper character sheets and 
 
 A GM can share what the party sees on a separate tabletop display, set walls and doors that limit movement, and offer a character to another player. In Shadowdark, create characters from level zero through ten, import supported Shadowdarklings characters, and light torches or lanterns from inventory.
 
+The proposed 0.2 release adds the SoloDark workspace, keyed map preparation, portable encounters and treasure, personal exploration, layered soundscapes and a calibrated tabletop display. Public downloads currently offer v0.1.0-rc.2. [Read the candidate notes](docs/RELEASE_0_2.md).
+
 1. [Host a table](docs/DEPLOYMENT.md#docker-compose-deployment) or accept an invitation to an existing one.
 2. [Create a campaign and invite players](docs/GM_GUIDE.md#creating-and-managing-campaigns). Use the [Player Guide](docs/PLAYER_GUIDE.md) and [Shadowdark guide](docs/SHADOWDARK.md) during play.
 3. [Back up and upgrade your table](docs/DEPLOYMENT.md#updating-and-rolling-back-retrorealm-tabletop).

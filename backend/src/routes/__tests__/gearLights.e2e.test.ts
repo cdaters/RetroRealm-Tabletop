@@ -12,6 +12,7 @@ import { gearLightAction, readGearLights } from '../../services/gearLights';
 import type { GearLightCommand } from '../../validators/gearLights';
 import { lightHolders, lightsForMap, managedLights } from '../../utils/mapLights';
 import { loadLightClocks } from '../../services/lightClocks';
+import { advanceExploration, soloRoundState } from '../../services/soloRounds';
 import { toJson } from '../../utils/prisma-json';
 
 const app = createTestApp();
@@ -21,6 +22,7 @@ let campaign: string, map: string, owner: string, actor: string, receiver: strin
 const holder = randomUUID(), target = randomUUID(), torch = randomUUID(), lantern = randomUUID(), oil = randomUUID();
 let gmAgent: ReturnType<typeof request.agent>, player: ReturnType<typeof request.agent>, controller: ReturnType<typeof request.agent>;
 let time = Date.now();
+let workshopInventory: unknown;
 const state = (user = actor, token = holder) => readGearLights(campaign,map,user,token);
 const act = (command: GearLightCommand, user = actor) => gearLightAction(campaign,map,user,command,() => time);
 const base = async (user = actor, tokenId = holder) => ({ tokenId, commandId: randomUUID(), characterVersion: (await state(user,tokenId)).characterVersion });
@@ -54,6 +56,7 @@ beforeAll(async () => {
   writeFileSync(process.env.SHADOWDARK_CONTENT_MANIFEST,JSON.stringify(manifest));
   const registry = createContentRegistry(manifest);
   const inventory = defs.map((d,i) => ({ itemId:[torch,lantern,oil][i],name:d.name,quantity:[3,1,2][i],equipment:registry.browserChoice(campaign,d.id,1) }));
+  workshopInventory = inventory;
   first = (await prisma.character.create({ data:{ name:'Workshop bearer',userId:owner,campaignId:campaign,gameSystem:'SHADOWDARK',data:toJson({characterName:'Workshop bearer',inventory}) } })).id;
   second = (await prisma.character.create({ data:{ name:'Receiver',userId:receiver,campaignId:campaign,gameSystem:'SHADOWDARK',data:{characterName:'Receiver'} } })).id;
   const tokens = [[holder,actor,first],[target,receiver,second]].map(([id,controlledBy,characterId],i) => ({ id,controlledBy,characterId,name:'Token '+i,
@@ -128,6 +131,8 @@ it('conserves supplies, source identity and deadlines across retries, movement, 
   const sourceId = one.lightId;
   const read = await state();
   expect(read.itemSlots).toBe(6);
+  expect(read.sources[0]).toMatchObject({ sharedClock: true, radiusSquares: expect.any(Number) });
+  expect(read.sources[0].radiusSquares).toBeGreaterThan(0);
   expect(read.supplies.find(s => s.itemId === torch)?.quantity).toBe(2);
   const deadline = read.sources[0].deadline!;
   expect(deadline).toBe(time+3600000);
@@ -199,4 +204,39 @@ it('conserves supplies, source identity and deadlines across retries, movement, 
   expect(managedLights((await mapRow()).lights)).toHaveLength(0);
   await prisma.campaignMembership.update({where:{userId_campaignId:{userId:actor,campaignId:campaign}},data:{role:'SPECTATOR'}});
   await expect(act(light)).rejects.toThrow('unavailable');
+});
+
+
+it('spends one round for a shared torch and covered lantern, preserving fuel on the ground and through relighting', async () => {
+  await prisma.campaignMembership.update({
+    where: { userId_campaignId: { userId: actor, campaignId: campaign } }, data: { role: 'PLAYER' },
+  });
+  await prisma.character.update({
+    where: { id: first }, data: { data: toJson({ characterName: 'Workshop bearer', inventory: workshopInventory }) },
+  });
+  await prisma.campaign.update({ where: { id: campaign }, data: { soloWorkspaceEnabled: true } });
+  await soloRoundState(campaign, true);
+  const taper = (await act({ ...await base(), action: 'light', itemId: torch, mode: 'shared' })).lightId;
+  const lamp = (await act({ ...await base(), action: 'light', itemId: lantern, oilItemId: oil, mode: 'shared' })).lightId;
+  const read = async (id: string) => (await state()).sources.find(source => source.id === id);
+  expect(await read(taper)).toMatchObject({ remainingRounds: 10, deadline: null });
+  expect((await state()).supplies.find(row => row.itemId === torch)?.quantity).toBe(2);
+  expect((await state()).supplies.find(row => row.itemId === oil)?.quantity).toBe(1);
+  await act({ ...await existing(lamp), action: 'cover' });
+  await act({ ...await existing(taper), action: 'drop' });
+  const firstRound = await advanceExploration(campaign, 0);
+  expect(firstRound.clockIds).toHaveLength(1);
+  expect(await read(taper)).toMatchObject({ held: false, remainingRounds: 9 });
+  expect(await read(lamp)).toMatchObject({ enabled: false, remainingRounds: 9 });
+  await act({ ...await existing(taper), action: 'pickup' });
+  await act({ ...await existing(lamp), action: 'uncover' });
+  await act({ ...await existing(lamp), action: 'douse' });
+  await advanceExploration(campaign, 1);
+  expect(await read(lamp)).toMatchObject({ lit: false, remainingRounds: 9 });
+  expect(await read(taper)).toMatchObject({ lit: true, remainingRounds: 8 });
+  await act({ ...await existing(lamp), action: 'relight', mode: 'independent' }, owner);
+  const separate = await advanceExploration(campaign, 2);
+  expect(separate.clockIds).toHaveLength(2);
+  expect(await read(lamp)).toMatchObject({ lit: true, remainingRounds: 8 });
+  expect(await read(taper)).toMatchObject({ lit: true, remainingRounds: 7 });
 });

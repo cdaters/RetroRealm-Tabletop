@@ -15,7 +15,8 @@ import { ROTATION_STEP } from '@/utils/tokenRotation';
 
 /** What the menu's items do, each given the token the menu is open on. */
 export interface TokenMenuActions {
-  gearLights?: (token: Token) => void;
+  inspectCreature?: (token: Token) => void;
+  gearLights?: (token: Token, section: 'supplies' | 'sources') => void;
   viewSheet: (token: Token) => void;
   /** Rolls from the token's character's sheet. */
   rollCharacter: (token: Token) => void;
@@ -88,10 +89,20 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   const act = ctx.actions;
   const items: MenuItem[] = [];
 
+  const inventoryLights = token.characterId && ctx.mayUseGearLights && act.gearLights;
+  const manageLights = ctx.role === CampaignRole.GM && ctx.mapId && act.manageLights;
+  if (inventoryLights) {
+    const children = [
+      { id: 'supplies', label: 'Carry Light', run: () => inventoryLights(token, 'supplies') },
+      { id: 'sources', label: 'Inspect carried and dropped lights', run: () => inventoryLights(token, 'sources') },
+    ];
+    if (manageLights) children.push({ id: 'manage-lights', label: 'Manage Lights', run: () => manageLights(token) });
+    items.push({ kind: 'command', id: 'gear-lights', label: 'Carried Light', children });
+  }
+
   // The character's sheet and rolls, by the same rules as the initiative
   // tracker's menu.
   if (token.characterId) {
-    if (ctx.mayUseGearLights && act.gearLights) items.push(command('gear-lights', 'Equipment lights', () => act.gearLights?.(token)));
     if (ctx.mayViewSheet) items.push(command('view-sheet', 'View Character Sheet', () => act.viewSheet(token)));
     if (ctx.mayRoll) items.push(command('roll', 'Roll...', () => act.rollCharacter(token)));
     if (ctx.mayGrantTemporaryHp) items.push(command('temporary-hp', 'Temporary HP...', () => act.grantTemporaryHp(token)));
@@ -113,6 +124,9 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
 
   const type = token.type ?? (token.characterId ? TokenType.PLAYER : TokenType.NPC);
   const controls = gmTokenControls(type);
+  if (type === TokenType.NPC && token.statBlock && act.inspectCreature) {
+    items.unshift(command('inspect-creature', 'Inspect stat block', () => act.inspectCreature?.(token)));
+  }
 
   // A creature's own rolls. The `characterId` check is what keeps a token
   // typed NPC and bound to a character (a companion, or a PC the GM re-typed)
@@ -130,8 +144,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   items.push(command('edit', 'Edit Token', () => act.edit(token), { tone: 'brand', strong: true }));
 
   const { mapId } = ctx;
-  const manageLights = act.manageLights;
-  if (mapId && manageLights) items.push(command('manage-lights', 'Manage Light Sources', () => manageLights(token)));
+  if (!inventoryLights && manageLights) items.push(command('manage-lights', 'Manage Lights', () => manageLights(token)));
   if (mapId) items.push(command('add-to-initiative', 'Add to Initiative', () => act.addToInitiative(token, mapId), { tone: 'accent' }));
 
   items.push(
@@ -179,7 +192,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
 
 /** Actions that do nothing, for asking what the menu holds without opening it. */
 const NO_ACTIONS: TokenMenuActions = {
-  viewSheet: () => undefined, rollCharacter: () => undefined, grantTemporaryHp: () => undefined, rotate: () => undefined, rollCreature: () => undefined,
+  gearLights: () => undefined, viewSheet: () => undefined, rollCharacter: () => undefined, grantTemporaryHp: () => undefined, rotate: () => undefined, rollCreature: () => undefined,
   edit: () => undefined, addToInitiative: () => undefined, duplicate: () => undefined, saveAsTemplate: () => undefined,
   setVisible: () => undefined, setObscured: () => undefined, setLayer: () => undefined, moveToMap: () => undefined,
   remove: () => undefined,

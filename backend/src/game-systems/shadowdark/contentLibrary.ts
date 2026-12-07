@@ -59,8 +59,8 @@ export function describePack(pack: ContentPack) {
   return {
     id: pack.id, name: pack.name, version: pack.version, schemaVersion: pack.schemaVersion,
     attribution: pack.attribution, dependencies: pack.dependencies ?? [],
-    count: pack.definitions.length + (pack.creatures?.length ?? 0),
-    categories: [...new Set([...pack.definitions.map(item => item.category), ...(pack.creatures?.length ? ['creature'] : [])])].sort(),
+    count: pack.definitions.length + (pack.creatures?.length ?? 0) + (pack.magicItems?.length ?? 0),
+    categories: [...new Set([...pack.definitions.map(item => item.category), ...(pack.creatures?.length ? ['creature'] : []), ...(pack.magicItems?.length ? ['magic-item'] : [])])].sort(),
   };
 }
 
@@ -75,8 +75,8 @@ export function previewPack(manifest: ContentManifest, candidate: unknown) {
   if (old) {
     if (isDeepStrictEqual(old, pack)) throw new LibraryRefusal('This exact pack is already installed.', 409);
     if (pack.version <= old.version) throw new LibraryRefusal('An update needs a newer pack version.', 409);
-    const revisions = new Map([...pack.definitions, ...(pack.creatures ?? [])].map(item => [item.id, item]));
-    for (const previous of [...old.definitions, ...(old.creatures ?? [])]) {
+    const revisions = new Map([...pack.definitions, ...(pack.creatures ?? []), ...(pack.magicItems ?? [])].map(item => [item.id, item]));
+    for (const previous of [...old.definitions, ...(old.creatures ?? []), ...(old.magicItems ?? [])]) {
       const next = revisions.get(previous.id);
       if (!next) throw new LibraryRefusal(`Update must retain existing definition ${previous.id}.`);
       if (next.revision < previous.revision || (next.revision === previous.revision && !isDeepStrictEqual(previous, next))) {

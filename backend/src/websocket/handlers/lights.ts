@@ -271,7 +271,7 @@ export function registerLightHandlers(io: Server, socket: AuthenticatedSocket): 
 
       const map = await prisma.map.findUnique({
         where: { id: mapId },
-        select: { ...EXTENT, tokens: true, lights: true, campaign: { select: { currentMapId: true } } },
+        select: { ...EXTENT, protectedArtwork: true, tokens: true, lights: true, campaign: { select: { currentMapId: true } } },
       });
       if (!map || map.campaignId !== socket.campaignId) return;
       // A prepared map is the GM's alone; a player is answered only about
@@ -292,7 +292,7 @@ export function registerLightHandlers(io: Server, socket: AuthenticatedSocket): 
       // A demoted GM must not receive the private projection prepared while
       // the clock and the map were loading.
       if (socket.campaignId !== map.campaignId || socket.role !== role) return;
-      emitNewestState(socket, 'lights:replaced', { mapId, lights: lightsForMap(map, clocks, gm, spiritVisible, Date.now()) }, mapId);
+      emitNewestState(socket, 'lights:replaced', { mapId, lights: map.protectedArtwork && !gm ? [] : lightsForMap(map, clocks, gm, spiritVisible, Date.now()) }, mapId);
     } catch (error) {
       logger.error('lights:request failed', { err: error });
     }

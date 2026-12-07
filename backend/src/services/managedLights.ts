@@ -23,7 +23,7 @@ function requireLight(condition: unknown, message: string, status?: number): ass
 }
 
 function left(clock: LightClock, now: number): number {
-  return clockRemaining({ deadline: clock.deadline?.getTime() ?? null, remainingMs: clock.remainingMs }, now);
+  return clockRemaining({ deadline: clock.deadline?.getTime() ?? null, remainingMs: clock.remainingMs, remainingRounds: clock.remainingRounds ?? undefined }, now);
 }
 
 function holderFor(map: MapForLight, tokenId: string) {
@@ -35,7 +35,8 @@ function holderFor(map: MapForLight, tokenId: string) {
 function newManagedLight(
   base: LightSource,
   command: Extract<ManagedLightCommand, { action: 'create' | 'adopt' }>,
-  map: MapForLight
+  map: MapForLight,
+  rounds: boolean,
 ): ManagedLight {
   const holder = command.tokenId ? holderFor(map, command.tokenId) : undefined;
   const fuel = command.fuel;
@@ -48,17 +49,19 @@ function newManagedLight(
       tokenId: command.tokenId,
       plane: holder?.layer ?? 'token',
       revision: 0,
-      ...(fuel ? { fuel: { ...fuel, remainingMs: fuel.durationMs, clockId: null } } : {}),
+      ...(fuel ? { fuel: { ...fuel, remainingMs: rounds ? 0 : fuel.durationMs, clockId: null, ...(rounds ? { durationRounds: 10, remainingRounds: 10 } : {}) } } : {}),
     },
   };
 }
 
 /** Find active clocks with at least one source. An unbound clock cannot give away fuel. */
-async function activeClocks(tx: Prisma.TransactionClient, campaignId: string, now: number, onlyShared: boolean): Promise<LightClock[]> {
+async function activeClocks(tx: Prisma.TransactionClient, campaignId: string, now: number, onlyShared: boolean, rounds: boolean): Promise<LightClock[]> {
   return tx.$queryRaw<LightClock[]>`
     SELECT c.* FROM "LightClock" c
     WHERE c."campaignId" = ${campaignId} AND (NOT ${onlyShared} OR c.shared) AND
-      (c.deadline > ${new Date(now)} OR (c.deadline IS NULL AND c."remainingMs" > 0))
+      (CASE WHEN ${rounds} THEN c."remainingRounds" > 0
+       ELSE c."remainingRounds" IS NULL AND
+         (c.deadline > ${new Date(now)} OR (c.deadline IS NULL AND c."remainingMs" > 0)) END)
       AND EXISTS (
         SELECT 1 FROM "Map" m
         WHERE m."campaignId" = c."campaignId"
@@ -74,9 +77,10 @@ async function ignite(
   map: MapForLight,
   mode: 'independent' | 'shared' | 'fresh',
   amount: number,
-  now: number
+  now: number,
+  rounds: boolean,
 ): Promise<{ clock: LightClock; changedClocks: string[] }> {
-  const candidates = mode === 'independent' ? [] : await activeClocks(tx, map.campaignId, now, mode === 'shared');
+  const candidates = mode === 'independent' ? [] : await activeClocks(tx, map.campaignId, now, mode === 'shared', rounds);
   if (mode === 'shared' && candidates.length > 0) {
     const clock = candidates[0];
     requireLight(amount >= left(clock, now), 'This source has less fuel than the shared clock. Choose its own clock or fresh fuel.');
@@ -86,13 +90,13 @@ async function ignite(
   if (changedClocks.length) {
     await tx.lightClock.updateMany({
       where: { id: { in: changedClocks } },
-      data: { deadline: null, remainingMs: 0, revision: { increment: 1 } },
+      data: { deadline: null, remainingMs: 0, ...(rounds ? { remainingRounds: 0 } : {}), revision: { increment: 1 } },
     });
   }
   const clock = await tx.lightClock.create({
     data: {
       campaignId: map.campaignId,
-      deadline: new Date(now + amount),
+      ...(rounds ? { remainingRounds: amount } : { deadline: new Date(now + amount) }),
       remainingMs: 0,
       shared: mode !== 'independent',
     },
@@ -121,7 +125,14 @@ async function changeSource(
       command.action === 'replace' || command.action === 'refuel') {
     requireLight(!clock || clock.revision === command.clockRevision, 'The clock changed. Review the current state and try again.');
   }
-  const amount = clock ? left(clock, now) : fuel?.clockId ? 0 : fuel?.remainingMs ?? 0;
+  const amount = clock ? left(clock, now) : fuel?.clockId ? 0 : fuel?.remainingRounds ?? fuel?.remainingMs ?? 0;
+
+  const roundFuel = fuel?.durationRounds !== undefined;
+  function store(amount: number) {
+    if (!fuel) return;
+    if (roundFuel) fuel.remainingRounds = amount;
+    else fuel.remainingMs = amount;
+  }
 
   switch (command.action) {
     case 'edit': {
@@ -149,23 +160,26 @@ async function changeSource(
       return { ...next, enabled: command.enabled };
     case 'ignite': {
       requireLight(fuel && !fuel.clockId && amount > 0, 'This source has no unused fuel. Replace or refuel it first.');
-      const started = await ignite(tx, map, command.mode, amount, now);
+      const started = await ignite(tx, map, command.mode, amount, now, roundFuel);
       fuel.clockId = started.clock.id;
-      fuel.remainingMs = 0;
+      store(0);
       changedClocks.push(...started.changedClocks);
       return { ...next, enabled: true };
     }
     case 'pause':
     case 'resume': {
       const isPausing = command.action === 'pause';
-      requireLight(clock && amount > 0 && (clock.deadline !== null) === isPausing, 'The clock cannot change to that state.');
+      const running = clock && (roundFuel ? !clock.roundPaused : clock.deadline !== null);
+      requireLight(clock && amount > 0 && running === isPausing, 'The clock cannot change to that state.');
       // The scheduler may have spent this clock since it was read. The
       // compare-and-swap keeps a delayed pause from restoring spent fuel.
       const updated = await tx.lightClock.updateMany({
         where: { id: clock.id, revision: clock.revision },
         data: {
-          deadline: isPausing ? null : new Date(now + amount),
-          remainingMs: isPausing ? amount : 0,
+          ...(roundFuel ? { roundPaused: isPausing } : {
+            deadline: isPausing ? null : new Date(now + amount),
+            remainingMs: isPausing ? amount : 0,
+          }),
           revision: { increment: 1 },
         },
       });
@@ -176,17 +190,17 @@ async function changeSource(
     case 'douse':
       requireLight(fuel?.clockId && amount > 0, 'This source is no longer burning.');
       fuel.clockId = null;
-      fuel.remainingMs = fuel.reusable ? amount : 0;
+      store(fuel.reusable ? amount : 0);
       return { ...next, enabled: false };
     case 'refuel':
       requireLight(fuel?.reusable && amount === 0, 'Refueling requires a reusable source with no fuel left.');
       fuel.clockId = null;
-      fuel.remainingMs = fuel.durationMs;
+      store(fuel.durationRounds ?? fuel.durationMs);
       return { ...next, enabled: false };
     case 'replace':
       requireLight(fuel, 'An untimed light has no fuel to replace.');
       fuel.clockId = null;
-      fuel.remainingMs = fuel.durationMs;
+      store(fuel.durationRounds ?? fuel.durationMs);
       return { ...next, enabled: false };
     case 'remove':
       return null;
@@ -210,6 +224,9 @@ export async function applyManagedLight(
 ): Promise<{ lightId: string; changedClocks: string[] }> {
   const map = await tx.map.findFirst({ where: { id: mapId, campaignId } });
   requireLight(map, 'Map not found in this campaign.', 404);
+  const campaign = command.action === 'adopt' || command.action === 'create'
+    ? await tx.campaign.findUnique({ where: { id: campaignId }, select: { roundLights: true } })
+    : null;
   const lights = readLights(map.lights);
   const lightId = command.action === 'create' ? command.light.id : command.lightId;
   const index = lights.findIndex((light) => light.id === lightId);
@@ -224,12 +241,12 @@ export async function applyManagedLight(
     if (await tx.lightCreation.findUnique({ where: { campaignId_sourceId: key } })) return { lightId, changedClocks };
     requireLight(!current, 'That source ID already exists.');
     requireLight(lights.length < MAX_LIGHT_SOURCES, TOO_MANY_LIGHTS_MESSAGE, 400);
-    lights.push(newManagedLight(command.light, command, map));
+    lights.push(newManagedLight(command.light, command, map, campaign?.roundLights ?? false));
     await tx.lightCreation.create({ data: key });
   } else if (command.action === 'adopt') {
     requireLight(current, 'Light source not found.', 404);
     requireLight(!isManagedLight(current), 'This light is already managed.');
-    lights[index] = newManagedLight(current, command, map);
+    lights[index] = newManagedLight(current, command, map, campaign?.roundLights ?? false);
   } else {
     requireLight(current, 'Light source not found.', 404);
     requireLight(isManagedLight(current), 'This light is not managed.');

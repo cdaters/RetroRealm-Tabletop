@@ -34,6 +34,12 @@ describe('readArchiveManifest', () => {
     expect(await readArchiveManifest(file)).toEqual(manifest);
   });
 
+  it('shows the optional award count in a local archive preview', async () => {
+    const history = { ...manifest, awardReceiptCount: 2, privateSheetCount: 3 };
+    const file = await archive([{ name: 'manifest.json', data: JSON.stringify(history) }]);
+    expect(await readArchiveManifest(file)).toEqual(history);
+  });
+
   it('reads a stored manifest among other files, with an archive comment', async () => {
     const file = await archive(
       [

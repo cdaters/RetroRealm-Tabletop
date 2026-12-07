@@ -68,3 +68,19 @@ it('spends a recorded resource, honors its maximum, and resets only on request',
   fireEvent.click(screen.getByText('Restore daily uses'));
   expect(screen.getByText('Reserve · 3 / 3')).toBeInTheDocument();
 });
+
+it('applies a physical weapon adjustment only to the selected copy for attack and damage', () => {
+  const equipment = snapshot({ category: 'equipment', capability: 'weapon', id: 'workshop:equipment:mallet', revision: 1,
+    name: 'Mallet', slots: 1, weapon: { modes: 'melee', damage: '1d6' } });
+  const data = { ...sheet, inventory: ['ordinary', 'enhanced', 'spare'].map(itemId => ({ itemId, equipped: true, equipment })) };
+  const roll = vi.fn();
+  render(<ShadowdarkWeapons sheet={data} weaponBonuses={{enhanced: 2}} onRoll={roll} />);
+  const attacks = screen.getAllByRole('button', {name: /^Attack /});
+  const damage = screen.getAllByRole('button', {name: /^Damage /});
+  for (let i = 0; i < 3; i++) { fireEvent.click(attacks[i]); fireEvent.click(damage[i]); }
+  expect(roll.mock.calls).toEqual([
+    ['1d20+1','Mallet · ordinary · Attack'],['1d6','Mallet · ordinary · Damage'],
+    ['1d20+3','Mallet · enhanced · Attack'],['1d6+2','Mallet · enhanced · Damage'],
+    ['1d20+1','Mallet · spare · Attack'],['1d6','Mallet · spare · Damage'],
+  ]);
+});

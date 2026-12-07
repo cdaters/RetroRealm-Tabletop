@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "tables": [
+    {
+      "id": "cistern-sounds", "name": "Cistern sounds", "kind": "range", "dice": "2d6",
+      "description": "Listen from the foot of the stairs.",
+      "entries": [
+        { "from": 2, "to": 6, "text": "Three drops hit the still water." },
+        { "from": 7, "to": 7, "text": "A pulley answers from below.", "next": "workshop-detail" },
+        { "from": 8, "to": 12, "text": "The waterwheel drags against its housing." }
+      ]
+    },
+    {
+      "id": "workshop-detail", "name": "Workshop details", "kind": "weighted",
+      "entries": [
+        { "weight": 3, "text": "A copper marker moves along a rail." },
+        { "weight": 1, "text": "A brass lever returns to its starting position." }
+      ]
+    }
+  ]
+}

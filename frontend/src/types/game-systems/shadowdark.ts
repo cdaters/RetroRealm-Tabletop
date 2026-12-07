@@ -98,6 +98,10 @@ export interface ShadowdarkCharacterData extends SheetChrome {
   ancestryChoice?: 'ranged' | 'casting';
   resources?: { id: string; name: string; maximum: number; current: number; reset: 'daily' | 'manual' }[];
   mastery?: string[];
+  travelAnimal?: { handler?: string; notes?: string; manualSlots?: number } & (
+    { kind: 'companion'; pcInjuryProcedure?: boolean } |
+    { kind: 'mount'; redSands?: { strengthModifier?: number; load: 'led' | 'ridden' | 'wagon' } }
+  );
   gearCapacityBonus?: number;
   inventory?: ShadowdarkItem[];
   coins?: { gp?: number; sp?: number; cp?: number };

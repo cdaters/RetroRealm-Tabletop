@@ -1,5 +1,7 @@
 import { createHash } from 'crypto';
 // Aliased: `Map` is also JavaScript's own, which this file uses.
+import { sceneVisibility, playerAmbient, terrainVersion, sceneCommandRevision } from '../services/sceneVisibility';
+import { artworkForSeat } from '../services/playerMapArtwork';
 import type { Map as MapRow, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { computeVisibility, isPointVisible, type VisibilityPolygon } from './raycasting';
@@ -767,7 +769,7 @@ export function lightRemovalSentTo(
  */
 export const MAP_FIELDS_SENT_TO_EVERYONE = [
   'id', 'campaignId', 'name', 'imageUrl', 'baseLayerUrl', 'width', 'height', 'gridSize', 'feetPerSquare', 'diagonalRule',
-  'wallsBlockMovement', 'doorReachFeet', 'drawnBackground', 'lightingEnabled', 'fogEnabled', 'globalIllumination', 'explorationEnabled', 'createdAt', 'updatedAt',
+  'wallsBlockMovement', 'doorReachFeet', 'drawnBackground', 'lightingEnabled', 'fogEnabled', 'globalIllumination', 'explorationEnabled', 'explorePaths', 'createdAt', 'updatedAt',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /** Decided for each recipient by filterMapData; MapFieldsDecided says what each may be. */
@@ -782,7 +784,7 @@ export const MAP_FIELDS_DECIDED_PER_RECIPIENT = [
  * `POST /maps`, `POST /maps/import-uvtt`, `PUT /maps/:id` and
  * `POST /maps/:id/tokens`.
  */
-export const MAP_FIELDS_NEVER_SENT = [] as const satisfies readonly (keyof MapRow)[];
+export const MAP_FIELDS_NEVER_SENT = ['protectedArtwork', 'explorationVersions'] as const satisfies readonly (keyof MapRow)[];
 
 type MapFieldSentToEveryone = (typeof MAP_FIELDS_SENT_TO_EVERYONE)[number];
 type MapFieldDecidedPerRecipient = (typeof MAP_FIELDS_DECIDED_PER_RECIPIENT)[number];
@@ -816,7 +818,7 @@ interface MapFieldsDecided {
 type DecidedForRecipient = { [K in MapFieldDecidedPerRecipient]: MapFieldsDecided[K] };
 
 /** A map as one member is sent it: the columns sent to everyone, and those decided for them. */
-export type MapSent = Pick<MapRow, MapFieldSentToEveryone> & DecidedForRecipient;
+export type MapSent = Pick<MapRow, MapFieldSentToEveryone> & DecidedForRecipient & { commandRevision?: string; regionalPreview?: true };
 
 function mapFieldsSentToEveryone(map: MapRow): Pick<MapRow, MapFieldSentToEveryone> {
   return Object.fromEntries(MAP_FIELDS_SENT_TO_EVERYONE.map((field) => [field, map[field]])) as Pick<MapRow, MapFieldSentToEveryone>;
@@ -886,8 +888,21 @@ export function filterMapData(
    * exactly like "this user has no lighting restrictions".
    */
   userId: string | undefined,
-  clocks: ReadonlyMap<string, LightClockSnapshot> = NO_LIGHT_CLOCKS
+  clocks: ReadonlyMap<string, LightClockSnapshot> = NO_LIGHT_CLOCKS,
+  shared?: ReadonlySet<string>
 ): MapSent {
+  if (mapData.protectedArtwork && userRole !== 'GM') {
+    const viewer = viewerIdFor(userRole, userId);
+    const ambient = playerAmbient(mapData);
+    const scene = viewer && sceneVisibility(mapData, spiritVisible, ambient, clocks, viewer);
+    const walls = scene ? wallsSentTo('GM', mapData.wallSegments).filter(scene.identifiesDoor).map(w => wallSentTo(userRole, w)) : [];
+    const version = scene ? terrainVersion(mapData, spiritVisible, ambient, scene) : 'empty';
+    return artworkForSeat({
+      ...mapFieldsSentToEveryone(mapData), protectedArtwork: true,
+      ...(viewer && { commandRevision: sceneCommandRevision(mapData, viewer, version) }),
+      tokens: scene ? scene.shown : [], wallSegments: walls, lights: [], annotations: [] as [], spiritLayerUrl: null, fogData: null,
+    }, userRole, version);
+  }
   const decided: DecidedForRecipient = {
     tokens: tokensSentTo(mapData, userRole, spiritVisible, userId, clocks),
     // Remove spirit layer URL if user shouldn't see it
@@ -902,5 +917,6 @@ export function filterMapData(
     fogData: userRole === 'GM' ? mapData.fogData : null,
     annotations: [],
   };
-  return { ...mapFieldsSentToEveryone(mapData), ...decided };
+  return artworkForSeat({ ...mapFieldsSentToEveryone(mapData), ...decided,
+    ...(userRole === 'GM' && mapData.protectedArtwork && { regionalPreview: true as const }), protectedArtwork: mapData.protectedArtwork }, userRole, undefined, shared);
 }

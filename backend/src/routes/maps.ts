@@ -1,4 +1,12 @@
+import { inSerializableTransaction } from '../utils/serializable';
+import { matchesSceneCommand, approvedLighting } from '../services/sceneVisibility';
+import { previewPartyIllumination, readIlluminationPlan, saveIlluminationPlan } from './mapIllumination';
+import type { RequestHandler } from 'express';
+import { listEncounterGroups, encounterCommand } from './encounterGroups';
+import { roomCollection } from '../services/roomCollections';
+import { listKeyedLocations, listLocationDiscoveries, writeKeyedLocation } from './mapLocations';
 import { loadLightClocks, wakeLightSweep } from '../services/lightClocks';
+import { recordAcceptedPath } from '../services/pathExploration';
 import { canTravel, MOVEMENT_REFUSED } from '../utils/movement';
 import { detachDeletedHolder, isManagedLight, lightsForMap, managedLights, readLights, uvttLights } from '../utils/mapLights';
 import { LightCommandRefused, manageLight } from '../services/managedLights';
@@ -19,7 +27,7 @@ import { refuseNulCharacters } from '../middleware/nulCharacter';
 import { oneCampaignArchiveAtATime, whileHoldingArchiveSlot } from '../middleware/campaignArchiveLimits';
 import { prisma } from '../config/database';
 import {
-  canActOnTokenPlane, filterMapData, filterTokensByRole, getSpiritVisibility, lightChangeReachesPlayers, lightChangeSentTo,
+  canActOnTokenPlane, seesCurrentPlane, filterMapData, getSpiritVisibility, lightChangeReachesPlayers, lightChangeSentTo,
   lightListChangeReachesPlayers, lightReachesPlayers, lightRemovalSentTo, lightsReplacedSentTo, MAP_SELECT_SENT_TO_EVERYONE,
   wallChangeReachesPlayers, wallChangeSentTo, wallListChangeReachesPlayers, wallSentTo, wallsReplacedSentTo, wallsSentTo,
 } from '../utils/spirit-layer';
@@ -27,7 +35,7 @@ import { emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../webs
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
 import { inBackground, inBackgroundAfter } from '../utils/backgroundWork';
-import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canControlToken, canHoldTokens, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../services/permissions';
+import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canControlToken, canHoldTokens, canMoveTokensNow, canReadMap, currentPlayerCommand, PAUSED_MOVE_REFUSAL } from '../services/permissions';
 import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSourceSchema, LightSourcesArraySchema, LightSourceUpdateSchema, DUPLICATE_WALL_ID_MESSAGE, DUPLICATE_LIGHT_ID_MESSAGE, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from '../validators/walls';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { CharacterLinkSchema, validateTokenShapes, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE } from '../validators/tokens';
@@ -59,6 +67,7 @@ import { currentMapChanged } from '../websocket/handlers/drawings';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import type { Map as MapRow, Prisma } from '@prisma/client';
+import { artworkForSeat, sharedPicturesForSeats } from '../services/playerMapArtwork';
 import { loadFogState, applyWsFogOperation, broadcastFogState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { MapSideSchema, GridSizeSchema, FeetPerSquareSchema, DrawnBackgroundSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage } from '../validators/maps';
 
@@ -442,7 +451,7 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
     const maps = await prisma.map.findMany({
       where: role === 'GM' ? { campaignId } : { campaignId, id: currentMapId ?? '' },
       select: {
-        ...MAP_SELECT_SENT_TO_EVERYONE,
+        ...MAP_SELECT_SENT_TO_EVERYONE, protectedArtwork: true,
         // The GM's alone, for Edit Map; a player is sent it with the map,
         // when the spirit layer is theirs to see (filterMapData).
         spiritLayerUrl: role === 'GM',
@@ -450,7 +459,9 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
       orderBy: { createdAt: 'desc' },
     });
 
-    return res.status(200).json({ maps });
+    const userId = req.session.userId!;
+    const shared = await sharedPicturesForSeats(maps, role === 'GM' ? [] : [userId]);
+    return res.status(200).json({ maps: maps.map(map => artworkForSeat(map, role, undefined, shared.get(userId))) });
   } catch (error) {
     logger.error('Error fetching maps', { err: error });
     return res.status(500).json({
@@ -893,7 +904,7 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
 
     // Fetch the map
     const map = await prisma.map.findUnique({
-      where: { id },
+      where: { id }, include: { illuminationPlan: approvedLighting },
     });
 
     if (!map) {
@@ -947,7 +958,8 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
     // it — so on a lit map the two WebSocket paths filtered tokens by what the
     // player could see while this one, the fetch the client makes on opening a
     // map, handed over every token on it.
-    const responseMap = filterMapData(map, membership.role, spiritVisible, userId, await loadLightClocks([map]));
+    const shared = await sharedPicturesForSeats([map], membership.role === 'GM' ? [] : [userId]);
+    const responseMap = filterMapData(map, membership.role, spiritVisible, userId, await loadLightClocks([map]), shared.get(userId));
 
     return res.status(200).json({ map: responseMap, spiritVisible });
   } catch (error) {
@@ -969,7 +981,7 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
  */
 export const MAP_FIELDS_THAT_RESEND_THE_MAP = [
   'name', 'imageUrl', 'baseLayerUrl', 'width', 'height', 'gridSize', 'feetPerSquare', 'diagonalRule', 'spiritLayerUrl',
-  'lightingEnabled', 'globalIllumination', 'wallsBlockMovement', 'doorReachFeet',
+  'lightingEnabled', 'globalIllumination', 'wallsBlockMovement', 'doorReachFeet', 'explorePaths',
 ] as const satisfies readonly (keyof MapRow)[];
 
 /** The columns everyone is sent whose change does not send the map again, each with the reason. */
@@ -1002,7 +1014,7 @@ const MAP_EDIT_LOCKED_READ = {
 router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id } = req.params;
-    const { name, width, height, gridSize, imageUrl, spiritLayerUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled } = req.body;
+    const { name, width, height, gridSize, imageUrl, spiritLayerUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, explorePaths } = req.body;
 
     // Fetch the map to verify it exists and belongs to campaign
     const existingMap = await prisma.map.findUnique({
@@ -1151,6 +1163,11 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       updateData.globalIllumination = globalIllumination;
     }
 
+    if (explorePaths !== undefined) {
+      if (typeof explorePaths !== 'boolean') return res.status(400).json({ message: 'Choose a valid exploration policy.' });
+      updateData.explorePaths = explorePaths;
+      if (explorePaths) updateData.protectedArtwork = true;
+    }
     if (explorationEnabled !== undefined) {
       if (typeof explorationEnabled !== 'boolean') {
         return res.status(400).json({ error: 'Validation Error', message: 'explorationEnabled must be a boolean' });
@@ -1186,6 +1203,12 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     // of what was sent.
     const { updatedMap, before, moved } = await withMapsLocked([id], async (tx) => {
       const current = await tx.map.findUniqueOrThrow({ where: { id }, select: MAP_EDIT_LOCKED_READ });
+      const boundaryChanges = (['width', 'height', 'gridSize', 'imageUrl', 'baseLayerUrl', 'spiritLayerUrl', 'explorePaths'] as const)
+        .some(key => updateData[key] !== undefined && updateData[key] !== current[key]);
+      if (current.explorePaths && (boundaryChanges || updateData.explorationEnabled === false)) {
+        await tx.pathExploration.deleteMany({ where: { mapId: id } });
+        updateData.explorationVersions = {};
+      }
       const size = (field: 'width' | 'height' | 'gridSize') =>
         typeof updateData[field] === 'number' ? (updateData[field] as number) : current[field];
       const kx = (size('width') * size('gridSize')) / (current.width * current.gridSize);
@@ -1241,7 +1264,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
 
     // Every client gets the map again as they can now see it when the edit
     // changes what it draws or which tokens a player is sent.
-    if (MAP_FIELDS_THAT_RESEND_THE_MAP.some((key) => updatedMap[key] !== before[key])) {
+    if ((updatedMap.explorePaths && updateData.explorationEnabled !== undefined) || MAP_FIELDS_THAT_RESEND_THE_MAP.some((key) => updatedMap[key] !== before[key])) {
       // Only for the map the table is on. A map being edited in the library is
       // nobody's canvas, and map.changed would put every client onto it.
       await resendIfCurrent(campaignId, updatedMap);
@@ -1358,9 +1381,14 @@ router.put('/:id/set-current', campaignGM, async (req: AuthenticatedRequest, res
     // Under the campaign's row lock, which a delete also takes, and only
     // while the map is still there: one deleted meanwhile answers 404, as an
     // unknown map does, where the foreign key's refusal was a 500.
-    const updatedCampaign = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
-      if (!(await tx.map.findUnique({ where: { id }, select: { id: true } }))) return null;
+    const updatedCampaign = await inSerializableTransaction(async (tx) => {
+      const [previous] = await tx.$queryRaw<Array<{ currentMapId: string | null }>>`
+        SELECT "currentMapId" FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
+      const target = await tx.map.findUnique({ where: { id }, select: { protectedArtwork: true } });
+      if (!target) return null;
+      if (target.protectedArtwork && previous?.currentMapId !== id) {
+        await tx.map.updateMany({ where: { id, campaignId, protectedArtwork: true }, data: { updatedAt: new Date() } });
+      }
       return tx.campaign.update({
         where: { id: campaignId },
         data: { currentMapId: id },
@@ -1384,7 +1412,8 @@ router.put('/:id/set-current', campaignGM, async (req: AuthenticatedRequest, res
     // Every page goes onto the new map, each member's as they may see it,
     // whoever asked: the GM's page, another tab or a script.
     try {
-      await broadcastMapData(getSocketInstance(), campaignId, map);
+      const current = await prisma.map.findUnique({ where: { id } });
+      if (current) await broadcastMapData(getSocketInstance(), campaignId, current);
     } catch (err) {
       logger.warn('Map not sent to the table; it is current all the same', { err, mapId: id });
     }
@@ -1868,11 +1897,20 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // token, leaving it off the map's edge or its metadata written over.
     const requested = shapes.value.position;
     const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow }>> => {
-      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, lights: true, width: true, height: true, gridSize: true, wallsBlockMovement: true, wallSegments: true } });
+      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, lights: true, width: true, height: true, gridSize: true, wallsBlockMovement: true, wallSegments: true, protectedArtwork: true, explorePaths: true } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
       if (index === -1) return { status: 404, error: 'Not Found', message: 'Token not found on this map' };
       const current = tokens[index];
+      if (fresh.protectedArtwork && !isGM) {
+        const seat = await currentPlayerCommand(tx, campaignId, mapId, userId);
+        const spirit = seat && seesCurrentPlane('PLAYER', seat.spiritLayerEnabled, tokens, userId);
+        if (!seat || !current.visible || !canControlToken(membership.role, current.controlledBy, userId) ||
+            current.layer !== (spirit ? 'spirit' : 'token') ||
+            (requested && !await matchesSceneCommand(tx, mapId, userId, !!spirit, updates.commandRevision))) {
+          return { status: 409, error: 'Conflict', message: MOVEMENT_REFUSED };
+        }
+      }
       if (link?.success) {
         const { from, to } = link.data;
         const role = await tx.campaignMembership.findUnique({
@@ -1882,7 +1920,24 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         if (from !== to && from && managedLights(fresh.lights).some(l => l.management.inventoryItem && l.management.tokenId === tokenId)) {
           return { status: 409, error: 'Conflict', message: 'Drop carried equipment lights before changing this link.' };
         }
-        if ((current.characterId ?? null) !== from) {
+        const owner = link.data.restoreOwner;
+        if (owner && to) {
+          // Serialize with character handoff and membership changes while
+          // verifying the exact owner the GM chose on the destination roster.
+          const sheet = await tx.$queryRaw<Array<{ userId: string }>>`
+            SELECT "userId" FROM "Character" WHERE id=${to} AND "campaignId"=${campaignId} FOR SHARE`;
+          const seats = await tx.$queryRaw<Array<{ userId: string; role: string }>>`
+            SELECT "userId", role FROM "CampaignMembership" WHERE "campaignId"=${campaignId}
+            AND "userId" IN (${userId}, ${owner}) ORDER BY "userId" FOR SHARE`;
+          const eligible = seats.some(s => s.userId === userId && s.role === 'GM') &&
+            seats.some(s => s.userId === owner && s.role === 'PLAYER') && sheet[0]?.userId === owner;
+          if (!eligible) return { status: 409, error: 'Conflict', message: 'Reopen the token and choose a current player and their campaign sheet.' };
+          const sameBinding = current.characterId === to && current.controlledBy === owner;
+          if (!sameBinding && (current.characterId || current.controlledBy))
+            return { status: 409, error: 'Conflict', message: 'This token already has a sheet or controller. Review its current assignments.' };
+          changes.controlledBy = owner;
+        }
+        if (!owner && (current.characterId ?? null) !== from) {
           return { status: 409, error: 'Conflict', message: 'The character link changed. Reopen the token and try again.' };
         }
         if ((current.type ?? (current.characterId ? 'player' : 'npc')) !== 'player') {
@@ -1928,9 +1983,14 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         }
       }
 
+      // A GM patch that edits size, ownership or other token information is a preparation action.
+      // Mixing it with a position change never records the old token's route.
+      if (position && fresh.explorePaths && Object.keys(changes).length === 0 && !metadata &&
+          !await recordAcceptedPath(tx, mapId, tokenId, position, undefined, isGM, userId))
+        return { status: 409, error: 'Conflict', message: MOVEMENT_REFUSED };
       const token: Token = { ...current, ...changes, ...(position && { position }), ...(metadata && { metadata }) };
       tokens[index] = token;
-      const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+      const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) }, include: { illuminationPlan: approvedLighting } });
       return { done: { token, map } };
     });
     if (!('done' in written)) return sendRefusal(res, written);
@@ -1940,7 +2000,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // A combatant's own change follows the token. A layer, visibility or
     // controller change on any token may move a player between planes,
     // which changes what they are sent of the whole order.
-    if (updates.layer !== undefined || shapes.value.visible !== undefined || updates.controlledBy !== undefined) {
+    if (updates.layer !== undefined || shapes.value.visible !== undefined || updates.controlledBy !== undefined || (link?.success && link.data.restoreOwner)) {
       await resendInitiative(campaignId);
     } else {
       await resendInitiativeFor(campaignId, tokenId);
@@ -1954,10 +2014,12 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // them (visible, on their plane), with the fields they may see, and
     // otherwise null, so the reply never holds what the map beside it leaves out.
     const spiritVisible = await getSpiritVisibility(campaignId, userId);
+    const shared = await sharedPicturesForSeats([updatedMap], membership.role === 'GM' ? [] : [userId]);
+    const projected = filterMapData(updatedMap, membership.role, spiritVisible, userId, await loadLightClocks([updatedMap]), shared.get(userId));
     return res.status(200).json({
       message: 'Token updated successfully',
-      token: isGM ? updatedToken : (filterTokensByRole([updatedToken], membership.role, spiritVisible, userId)[0] ?? null),
-      map: filterMapData(updatedMap, membership.role, spiritVisible, userId, await loadLightClocks([updatedMap])),
+      token: isGM ? updatedToken : (projected.tokens.find(t => t.id === tokenId) ?? null),
+      map: projected,
     });
   } catch (error) {
     logger.error('Error updating token', { err: error });
@@ -2230,13 +2292,34 @@ function sendRefusal(res: Response, refusal: { status: number; error: string; me
  * GET /api/campaigns/:campaignId/maps/:id/walls
  * Return the map's wall segments array (all roles).
  */
+router.get('/:id/encounters', campaignGM, listEncounterGroups);
+router.post('/:id/encounters', campaignGM, encounterCommand(resendSoonIfCurrent));
+router.get('/:id/illumination-plan/party-view', campaignGM, previewPartyIllumination);
+router.get('/:id/illumination-plan', campaignGM, readIlluminationPlan);
+router.put('/:id/illumination-plan', campaignGM, saveIlluminationPlan);
+router.get('/:id/keyed-locations', campaignGM, listKeyedLocations);
+router.post('/:id/keyed-locations', campaignGM, writeKeyedLocation);
+const limitDocumentImport: RequestHandler = (req, res, next) => {
+  if (req.body?.action === 'import' && req.body.file?.documents?.length) return uploadLimiter(req, res, next);
+  return next();
+};
+router.post('/:id/keyed-locations/collection', campaignGM, limitDocumentImport, roomCollection);
+router.get('/:id/location-discoveries', campaignMember, listLocationDiscoveries);
+
 router.get('/:id/walls', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id } = req.params;
     const map = await findMapInCampaign(campaignId, id, res, req.campaignMembership!.role);
     if (!map) return;
     // A locked door goes to anyone but the GM as a closed one.
-    return res.status(200).json({ segments: wallsSentTo(req.campaignMembership!.role, map.wallSegments) });
+    const role = req.campaignMembership!.role;
+    if (map.protectedArtwork && role !== 'GM') {
+      const userId = req.session.userId!;
+      const scene = { ...map, illuminationPlan: await prisma.mapIlluminationPlan.findUnique({ where: { mapId: id }, ...approvedLighting }) };
+      const projected = filterMapData(scene, role, await getSpiritVisibility(campaignId, userId), userId, await loadLightClocks([map]));
+      return res.json({ segments: projected.wallSegments });
+    }
+    return res.status(200).json({ segments: wallsSentTo(role, map.wallSegments) });
   } catch (error) {
     logger.error('Error fetching wall segments', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch wall segments' });
@@ -2526,6 +2609,7 @@ router.get('/:id/lights', campaignMember, async (req: AuthenticatedRequest, res:
     const role = req.campaignMembership!.role;
     const map = await findMapInCampaign(campaignId, id, res, role);
     if (!map) return;
+    if (map.protectedArtwork && role !== 'GM') return res.json({ lights: [] });
     const spiritVisible = role !== 'GM' && managedLights(map.lights).length > 0
       ? await getSpiritVisibility(campaignId, req.session.userId!)
       : false;

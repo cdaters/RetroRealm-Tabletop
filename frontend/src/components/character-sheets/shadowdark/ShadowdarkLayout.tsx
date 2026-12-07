@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Backpack, BookOpen, ScrollText, Shield, Sparkles, Swords, UserRound } from 'lucide-react';
 import type { ShadowdarkCharacterData } from '@/types/game-systems';
-import { inventorySlots, shadowdarkGearCapacity, shadowdarkXpThreshold } from '@/utils/rules/shadowdark';
+import { redSandsMountLoad, inventorySlots, shadowdarkGearCapacity, shadowdarkXpThreshold } from '@/utils/rules/shadowdark';
 import { headerInk, toStoredHexColor } from '@/utils/themeColor';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 
@@ -12,7 +12,11 @@ export function gearUse(sheet: ShadowdarkCharacterData) {
   const coinSlots = Math.max(0, Math.ceil((coins - 100) / 100));
   const rowSlots = inventorySlots(sheet.inventory ?? []);
   const itemSlots = rowSlots.reduce((total, slots) => total + slots, 0);
-  return { used: coinSlots + itemSlots, coinSlots, rowSlots, capacity: shadowdarkGearCapacity(sheet.stats?.str, sheet.gearCapacityBonus) };
+  const animal = sheet.travelAnimal;
+  const procedure = animal?.kind === 'mount' && animal.redSands;
+  const { capacity, riderSlots } = procedure ? redSandsMountLoad(procedure.strengthModifier, procedure.load)
+    : { capacity: animal ? animal.manualSlots ?? null : shadowdarkGearCapacity(sheet.stats?.str, sheet.gearCapacityBonus), riderSlots: 0 };
+  return { used: coinSlots + itemSlots + riderSlots, riderSlots, coinSlots, rowSlots, capacity };
 }
 
 export function ShadowdarkHeader({ sheet, name, portrait, owner, children, onEditPortrait }: {
@@ -25,7 +29,8 @@ export function ShadowdarkHeader({ sheet, name, portrait, owner, children, onEdi
 }) {
   const color = toStoredHexColor(sheet.themeColor ?? '');
   const ink = color && headerInk(color);
-  const identity = [sheet.level === undefined ? undefined : `Level ${sheet.level}`,
+  const animal = sheet.travelAnimal;
+  const identity = animal ? [animal.kind === 'mount' ? 'Mount' : 'Companion', animal.handler && `Handler or rider · ${animal.handler}`].filter(Boolean) : [sheet.level === undefined ? undefined : `Level ${sheet.level}`,
     [sheet.ancestry, sheet.characterClass].filter(Boolean).join(' '), sheet.alignment].filter(Boolean);
   const portraitClass = `grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg ring-1 ring-current/20 sm:size-24 ${ink ? ink.chip : 'bg-ink/10'}`;
   const picture = portrait ? <img src={portrait} alt="" className="size-full object-cover" /> : <UserRound aria-hidden="true" className="size-7 opacity-65" />;
@@ -81,10 +86,15 @@ export function ShadowdarkSummary({ sheet }: { sheet: ShadowdarkCharacterData })
   const facts = [
     { label: 'Hit points', value: `${hp ?? '—'} / ${sheet.hp?.maximum ?? '—'}`, color: 'text-danger-ink' },
     { label: 'Armor class', value: sheet.ac ?? '—' },
-    { label: 'Level', value: sheet.level ?? '—' },
-    { label: 'XP', value: xpThreshold ? `${sheet.xp ?? '—'} / ${xpThreshold}` : sheet.xp ?? '—' },
-    { label: 'Gear slots', value: `${gear.used} / ${gear.capacity}`, color: gear.used > gear.capacity ? 'text-warning-ink' : undefined },
-    ...(sheet.luckToken !== undefined ? [{ label: 'Luck', value: sheet.luckToken ? 'Held' : 'None' }] : []),
+    ...(sheet.travelAnimal ? [
+      { label: 'Cargo carried', value: gear.used - gear.riderSlots },
+      ...(gear.riderSlots ? [{ label: 'Rider allowance used', value: gear.riderSlots }] : []),
+    ] : [
+      { label: 'Level', value: sheet.level ?? '—' },
+      { label: 'XP', value: xpThreshold ? `${sheet.xp ?? '—'} / ${xpThreshold}` : sheet.xp ?? '—' },
+    ]),
+    { label: 'Gear slots', value: `${gear.used} / ${gear.capacity ?? '—'}`, color: gear.capacity !== null && gear.used > gear.capacity ? 'text-warning-ink' : undefined },
+    ...(!sheet.travelAnimal && sheet.luckToken !== undefined ? [{ label: 'Luck', value: sheet.luckToken ? 'Held' : 'None' }] : []),
   ];
   return <dl aria-label="Character summary" className={`grid grid-cols-3 gap-px border-y border-ink/10 bg-ink/10 ${sheet.luckToken === undefined ? 'sm:grid-cols-5' : 'sm:grid-cols-6'}`}>
     {facts.map(({ label, value, color }) => <div key={label} className="min-w-0 bg-paper px-2 py-2.5 text-center sm:px-3">

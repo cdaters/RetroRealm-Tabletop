@@ -1,3 +1,4 @@
+import { protectedSourcesFor } from './playerMapArtwork';
 import { CampaignRole, PlatformRole, AssetType, AssetScope } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
@@ -70,6 +71,20 @@ export async function canHoldTokens(campaignId: string, userId: string): Promise
 export function canMoveTokensNow(role: string | undefined, campaignStatus: string): boolean {
   if (role === 'GM') return true;
   return sessionLetsPlayersAct(campaignStatus);
+}
+
+/**
+ * Hold the seat and current map decision until a protected-map command commits.
+ * Removing control or pausing the session cannot pass a move waiting on the map lock.
+ */
+export async function currentPlayerCommand(tx: Prisma.TransactionClient, campaignId: string, mapId: string, userId: string) {
+  const rows = await tx.$queryRaw<{ spiritLayerEnabled: boolean; status: string }[]>`
+    SELECT c."spiritLayerEnabled", c.status FROM "Campaign" c
+    JOIN "CampaignMembership" m ON m."campaignId" = c.id
+    WHERE c.id = ${campaignId} AND c."currentMapId" = ${mapId}
+      AND m."userId" = ${userId} AND m.role = 'PLAYER' FOR SHARE OF c, m`;
+  const seat = rows[0];
+  return seat && canMoveTokensNow('PLAYER', seat.status) ? seat : null;
 }
 
 /** What both channels answer a player who moves during a pause. */
@@ -675,14 +690,15 @@ async function assetUsedInUserCampaign(
   // The track a campaign is playing. The GM sets it and every player's browser
   // fetches it, so it is used by the whole table for as long as it is set.
   // Stored inside the campaign's vibeSettings JSON.
-  const ambience = await prisma.campaign.findFirst({
-    where: {
-      id: { in: campaignIds },
-      vibeSettings: { path: ['atmosphereAudio', 'assetId'], equals: assetId },
-    },
-    select: { id: true },
+  const ambience = await prisma.campaign.findMany({
+    where: { id: { in: campaignIds }, memberships: { some: { userId: uploaderId, role: 'GM' } },
+      vibeSettings: { path: ['atmosphereAudio', 'assetId'], equals: assetId } },
+    select: { vibeSettings: true, musicEndsAt: true },
   });
-  if (ambience) return true;
+  if (ambience.some(c => {
+    const settings = c.vibeSettings as { atmosphereAudio?: { paused?: boolean } } | null;
+    return settings?.atmosphereAudio && !settings.atmosphereAudio.paused && (!c.musicEndsAt || c.musicEndsAt.getTime() > Date.now());
+  })) return true;
 
   // Tokens live as JSON on the map, so they cannot be matched by column, and
   // this runs only once everything cheaper has missed. The database narrows
@@ -724,6 +740,13 @@ export async function canReadAsset(
 ): Promise<boolean> {
   if (isAdmin) return true;
 
+  if (asset.type === 'MAP' && (await protectedSourcesFor(userId, asset.id)).has(asset.id.toLowerCase())) return false;
+
+  return canReadAssetAtScope(asset, userId);
+}
+
+/** Underlying grant after the caller has checked direct or scene-specific artwork policy. */
+export async function canReadAssetAtScope(asset: AssetAccessFacts, userId: string): Promise<boolean> {
   // A campaign asset with no campaign recorded is read as a personal one. The
   // foreign key nulls the campaign when one is deleted; the delete route turns
   // its assets personal first, and this keeps any other way of removing a

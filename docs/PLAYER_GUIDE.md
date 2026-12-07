@@ -50,13 +50,11 @@ The link is valid for **7 days**. If it expires, ask your administrator to send 
 
 **If you receive a temporary password instead:**
 
-1. Go to the CozyVTT URL
+1. Open your RetroRealm Tabletop address
 2. Sign in with your email and the temporary password
 3. You'll be asked immediately to choose your own password — this is required, and until you do, the temporary one won't get you anywhere else in the app
 
 Either way you end up with a password only you know. Pick something you'll actually remember.
-
-*Screenshot pending — Login page.*
 
 > **Tip:** Head to your [Profile](#your-profile) right away to upload a photo and set your display name. Your GM and fellow players will see it everywhere.
 
@@ -66,13 +64,11 @@ Either way you end up with a password only you know. Pick something you'll actua
 
 Your GM invites you by typing part of your display name into a search and picking your account from the people who match. Two people can have the same display name, and your profile picture is how your GM tells you apart. Here's what happens next:
 
-1. **Log in** to CozyVTT
+1. **Log in** to your table
 2. On your **Dashboard**, a **Pending Invitations** section appears below the Your Characters, Asset Library, Documents and Character Templates cards. An invitation sent while the dashboard is open shows up when you come back to the tab, or within a minute
 3. Each invitation shows the campaign name and, after **GM:**, who runs the campaign
 4. Click **View Invitation →** to open it. Tick the characters you want to bring, if you have any created already, then click **Accept Invitation**. Only characters of the campaign's game system are offered, and only ones not already in a campaign: a 5E campaign takes 5E characters, and a campaign set to Flexible takes Flexible characters
 5. Or click **Decline** if it's not for you. An invitation runs out after 14 days, and the GM can withdraw it before you answer; either way it leaves your dashboard
-
-*Screenshot pending — Pending invitations section.*
 
 If you haven't created a character yet, you can accept the invitation without one and assign a character later. Jump to [Creating Your Character](#creating-your-character) and come back.
 
@@ -83,8 +79,6 @@ Once you've accepted, the campaign appears under **Your Campaigns** on the dashb
 ## Creating Your Character
 
 Before you can fully participate in a campaign, you'll want a character. On your dashboard, click **Manage** beside **Your Characters** to get to your character library.
-
-*Screenshot pending — Characters page (empty state).*
 
 ### Step 1: Start a New Character
 
@@ -100,13 +94,9 @@ Ask your GM which system you're playing:
 | Shadowdark RPG | Blank character sheet with level 0 support, gear slots, and roll-to-cast magic in this local fork |
 | Flexible | Homebrew or rules-light systems |
 
-*Screenshot pending — New character dialog with game system options.*
-
 ### Step 2: Fill Out Your Sheet
 
 Give your character a name and click **Create Character**. The dialog closes, **Character created successfully!** appears, and the new character is on your Characters page. Choose **Edit Character** from its card's menu (**⋮**) to open the **Character Editor**. This is your character sheet — fill it out just like you would on paper.
-
-*Screenshot pending — Character editor (5E example).*
 
 The sheet is split into sections depending on the system. Take your time — you can save partial work and come back. The header shows the last time you saved.
 
@@ -137,8 +127,6 @@ Your GM will see the character in the campaign roster and can place your token o
 ## The Campaign Page
 
 Click your campaign from the dashboard to enter it. This is where the action happens.
-
-*Screenshot pending — Full campaign page with labeled sections.*
 
 On a computer, or a tablet held sideways, the page has three main areas, described below. On a phone it has a layout of its own: see [On a phone](#on-a-phone).
 
@@ -172,8 +160,6 @@ The top bar shows:
 - A **keyboard icon**, **Keyboard shortcuts**: every key the map takes (see [Keyboard Shortcuts](#keyboard-shortcuts))
 - **Hide party panel** and **Hide session panel**, which fold the side columns away, and **Show party panel** and **Show session panel**, which bring them back
 - Navigation controls
-
-*Screenshot pending — Campaign header with status indicators.*
 
 ### On a phone
 
@@ -267,8 +253,6 @@ Chat and dice are your two most-used tools. They each have their own tab in the 
 
 ### The Chat Panel
 
-*Screenshot pending — Chat panel with a few messages.*
-
 Type your message in the input box at the bottom and press **Enter** to send; **Shift+Enter** starts a new line. The box grows as you type, up to six lines on a computer and four on a phone. Your display name appears next to your messages.
 
 Chat is for everything: in-character dialogue, out-of-character coordination, questions for the GM, celebrations when you roll a nat 20.
@@ -281,8 +265,6 @@ Chat is for everything: in-character dialogue, out-of-character coordination, qu
 - A message that doesn't get through, because the connection dropped or the chat cooldown is still running, is marked **Not sent**. **Retry** sends it again, and a message that did get through after all is not posted twice if you retry within ten minutes; **Discard** removes it
 
 ### The Dice Roller
-
-*Screenshot pending — Dice roller panel.*
 
 Click one of the seven dice in the row under the roll list, **d20** first, then **d4**, **d6**, **d8**, **d10**, **d12** and **d100**, to roll that die. **Adv** and **Dis** roll a d20 with advantage or disadvantage, and **4d6kh3** rolls four d6 and keeps the highest three; on a computer they sit in the row under the expression, and on a phone under **More**. Your result appears in the **Dice** panel immediately, where everyone at the table can see it. A roll you make from your sheet, the roster or the map's **Roll...** menu lands there too; if one doesn't go through, a message says why.
 
@@ -391,8 +373,6 @@ Your movement is visible to everyone in real time — your party can watch you c
 - If the GM has handed control of your character's token to someone else, or to nobody, it is not yours to move until they set you as its controller in **Edit Token**
 - If the GM has ended the session (status shows "Inactive"), movement is disabled until the next one starts
 
-*Screenshot pending — Paused session banner blocking movement.*
-
 If your token is missing or in the wrong place, just let your GM know in chat — they can adjust it.
 
 ### On a touch screen
@@ -457,6 +437,10 @@ Things worth knowing:
 ### Sound and weather on the map
 
 Your GM can start an ambient track and lay weather over the map: rain, mist, drifting leaves, sparkles, snow or wind. Both arrive on their own when your GM sets them, and stop when your GM stops them; there is nothing for you to turn on. The time of day can carry its own music too, which changes when the GM changes the vibe.
+
+Your GM can also mix several environmental sounds with the music. When you join or reconnect, each playing ambient loop seeks to the current table position once its file is ready.
+
+Select **Mute sound on this device** in the table header, or under **More** on a smaller screen, to silence the campaign soundtrack here. Your browser remembers the choice. The track keeps its place while muted and other players keep hearing it.
 
 If you hear nothing, check your browser has not blocked sound for the tab. Most browsers refuse to play audio until you have clicked something on the page, so clicking anywhere in the campaign usually starts it.
 
@@ -552,8 +536,6 @@ Drawings are the topmost layer of the map: they show over the tokens, the fog an
 
 The **Initiative** tab in the right sidebar shows the turn order. As the GM adds combatants they appear there, and when the GM clicks **Start Combat** the first one's turn begins.
 
-*Screenshot pending — Initiative tracker during combat.*
-
 You'll see:
 - **The combatants in the fight**, in order, highest initiative first. A creature isn't listed while the GM has it hidden, while it stands on a map the GM hasn't switched to, or while it is on the other plane when your GM uses the spirit realm; one that is merely out of your sight, in the dark or under fog, is listed
 - **Current turn** highlighted
@@ -562,8 +544,6 @@ You'll see:
 When it's your turn, your name is highlighted. Describe your actions in chat and move your token on the map.
 
 The GM controls when initiative advances — after your turn, they'll click **Next Turn** and the focus moves to the next combatant.
-
-*Screenshot pending — Your name highlighted in the initiative order.*
 
 **During combat tips:**
 - Have your actions planned before your turn — it keeps things moving
@@ -615,8 +595,6 @@ Advantage and disadvantage cancel out, as the rules say, and one d20 is rolled. 
 
 The **Vibe Tracker**, in the **Session** tab, shows the time of day your GM has set for the scene: dawn, day, dusk and night unless your GM has named their own. When it changes, the whole map shifts colour to match over a few seconds, and the header shows the current one. If your GM edits or removes the current period, your view follows at once.
 
-*Screenshot pending — Vibe tracker showing the current period.*
-
 You don't control this — only the GM does. Just let it color your roleplaying.
 
 ---
@@ -626,8 +604,6 @@ You don't control this — only the GM does. Just let it color your roleplaying.
 ### Your Character Library
 
 The **Characters** page shows all your characters across every campaign and system. You can have up to 1,000 characters, copies included; past that, creating, copying or importing another says so, and deleting one you no longer need makes room.
-
-*Screenshot pending — Characters page with multiple characters.*
 
 **Things you can do from the Characters page:**
 
@@ -719,8 +695,6 @@ A file exported by an older version of CozyVTT imports into a newer one, and a H
 
 Click your avatar (the round picture at the top right of the dashboard) to reach your **Profile & Settings** page.
 
-*Screenshot pending — Profile page.*
-
 ### Setting Up Your Profile
 
 **Display Name:** Click **Edit** beside **Profile Information** to change it, then **Save Changes**. This is what everyone else sees, and it can be 1 to 50 characters.
@@ -741,8 +715,6 @@ A new avatar replaces the old one, and the old picture is deleted. **Remove Avat
 **Change Password:** In the Security section, enter your current password and your new password (twice), then click **Change Password**.
 
 **Multi-Factor Authentication (MFA):** For extra security, press **Enable** beside **Two-Factor Authentication**. You'll need an authenticator app (Google Authenticator, Authy, 1Password, etc.). Enter your current password to begin, scan the QR code shown during setup, verify the code to confirm, and save the 10 backup codes somewhere safe. Turning MFA on signs out your other devices. The Profile page then shows how many backup codes you have left, and **Backup Codes** makes new ones.
-
-*Screenshot pending — MFA setup with QR code.*
 
 ### Themes & Fonts
 
@@ -834,7 +806,7 @@ The summary shows HP, AC, level, XP and gear use. Use Overview for ability check
 
 ### Using carried Shadowdark lights
 
-During an active game, open your linked token's menu and choose **Equipment lights**. Light a torch from your supplies or spend one flask of oil to light a lantern. Covering a lantern lets its fuel keep burning. Douse it to keep the remaining oil. The panel shows how much time is left after a reload. Use **Drop**, **Pick up**, or choose a nearby recipient for **Transfer**. Ask the GM to resolve an uncertain path. [Equipment and fuel details](SHADOWDARK.md#equipment-lights-on-the-map)
+During an active game, open your linked token's menu and choose **Carried Light → Carry Light** to select supplies. Choose **Inspect carried and dropped lights** to see remaining fuel and manage a deployed light. Light a torch from your supplies or spend one flask of oil to light a lantern. Covering a lantern lets its fuel keep burning. Douse it to keep the remaining oil. The panel shows how much time is left after a reload. Use **Drop**, **Pick up**, or choose a nearby recipient for **Transfer**. Ask the GM to resolve an uncertain path. [Equipment and fuel details](SHADOWDARK.md#equipment-lights-on-the-map)
 
 ### Starting a Shadowdark character
 
@@ -842,9 +814,9 @@ Choose **Build a Shadowdark character** in the creation dialog. Pick guided or r
 
 ### Playing from a linked Shadowdark sheet
 
-The owner edits a character. A controller can move the assigned token, make supported ability checks and use eligible equipment on the active map. Someone viewing a sheet or a shared-screen map gains no editing authority. Ask the GM to check the token link, control, visibility and approved campaign sources if **Equipment lights** is unavailable.
+The owner edits a character. A controller can move the assigned token, make supported ability checks and use eligible equipment on the active map. Someone viewing a sheet or a shared-screen map gains no editing authority. Ask the GM to check the token link, control, visibility and approved campaign sources if **Carried Light** is unavailable.
 
-Open **Equipment lights** to light one torch or a lantern with oil. The remaining time follows the actual source. Drop it, pick it up or transfer it to a nearby eligible character. Cover a lantern to hide its illumination while fuel continues to burn. Ask the GM about an unclear route, magical Light or a situational feature. The [Shadowdark guide](SHADOWDARK.md) explains purchases, attack profiles, spell checks and manual overrides.
+Open **Carried Light** to light one torch or a lantern with oil. The remaining time follows the actual source. Drop it, pick it up or transfer it to a nearby eligible character. Cover a lantern to hide its illumination while fuel continues to burn. Ask the GM about an unclear route, magical Light or a situational feature. The [Shadowdark guide](SHADOWDARK.md) explains purchases, attack profiles, spell checks and manual overrides.
 
 ### Shadowdark advancement and character imports
 
@@ -853,3 +825,21 @@ Choose a starting level from zero through ten in the Shadowdark builder. For a h
 **Import Character** also recognizes the unversioned Shadowdarklings JSON layout with stats, rolledStats, gear and level history. The offline adapter maps identity, ability scores, maximum HP, AC, currency and inventory. Check current HP, spells, talents and item slots. The original values remain available under **Imported source record** and in native JSON exports. Imported names confer no pack authorization.
 
 A GM can offer you a character in the campaign roster. Choose **Accept character** or **Decline**. An accepted transfer preserves the character and its equipment in play.
+
+
+### My sight on a regional map
+
+Move your token on the ordinary campaign map to see the terrain your characters can currently make out. Choose **My sight** in the map toolbar if you want a separate read-only window beside your character sheet. When your GM shares regional lighting with personal views, daylight, darkness, walls and burning lights determine what you see through your controlled tokens. Your tokens need vision enabled. A companion across the room can give you another viewpoint. A player on the other side of a closed door may see a different scene. If the GM ends sharing or changes to an unshared map, the window clears.
+
+
+On a map using **Remember travelled paths**, finish moving your token to remember terrain along the accepted route. Grey ground is a memory of the background. Open **My sight** to see your own history after reconnecting. The shared tabletop has a separate party history.
+
+### Sounds on the map
+
+Your GM can trigger a short soundboard effect over the music and map ambience. **Mute sound on this device** also mutes those effects.
+
+Stepping into an environmental sound zone brings in its ambience. If two areas overlap, you can hear both. Two of your pieces in the same zone hear one copy. Leaving the zone fades its sound when your last eligible piece leaves.
+
+As your character or companion approaches a map sound, its level rises. A closed barrier can muffle it. When you move out of range it fades away. If you come back within range, you rejoin the sound at its current position. **Mute sound on this device** applies to map sounds, music and ambience together.
+
+When the paired tabletop is playing the room sound, mute your nearby browser with **Mute sound on this device**. If you are playing remotely, leave your own sound on. Your choice affects the browser on this device.

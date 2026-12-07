@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import type { Token } from '@/types';
@@ -10,6 +12,7 @@ import { presetRadius, SHADOWDARK_LIGHT_PRESETS, validLightRadius } from './shad
 export type LightFocus = { tokenId: string; mapId: string };
 type Setup = { kind: 'new'; tokenId: string } | { kind: 'adopt' | 'edit'; source: LightSource };
 type ControlsProps = {
+  campaignId?: string;
   lights: LightSource[];
   tokens: Token[];
   focus: LightFocus | null;
@@ -35,9 +38,10 @@ function countdown(remaining: number): string {
 }
 
 function LightSetup({
-  setup, tokens, shadowdarkScale, defaults, pending, onSave, onCancel,
+  setup, tokens, shadowdarkScale, defaults, pending, roundBased, onSave, onCancel,
 }: Pick<ControlsProps, 'tokens' | 'shadowdarkScale' | 'defaults'> & {
   setup: Setup;
+  roundBased?: boolean;
   pending: boolean;
   onSave: (command: LightManagementCommand) => void;
   onCancel: () => void;
@@ -127,9 +131,9 @@ function LightSetup({
       <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={timed}
         onChange={(event) => setTimed(event.target.checked)} /> Use a burn timer</label>
       {timed && <>
-        <label className={field}>Burn duration (minutes)
+        {roundBased ? <p className={field}>Burn duration · 10 rounds</p> : <label className={field}>Burn duration (minutes)
           <input className={input} type="number" step="any" value={minutes} onChange={(event) => setMinutes(event.target.value)} />
-        </label>
+        </label>}
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={reusable}
           onChange={(event) => setReusable(event.target.checked)} /> Save unused fuel when doused</label>
       </>}
@@ -159,6 +163,7 @@ function ManagedRow({ light, tokens, now, pending, shadowdark, choosingHolder, o
   const { fuel, name, tokenId, revision } = light.management;
   const clock = light.clock;
   const remaining = burnTimeLeft(light, now);
+  const paused = clock?.roundPaused ?? (clock?.deadline === null);
   const active = Boolean(clock && remaining > 0);
   const target = { lightId: light.id, revision, clockRevision: clock?.revision };
   const currentHolder = tokens.find((token) => token.id === tokenId);
@@ -172,7 +177,7 @@ function ManagedRow({ light, tokens, now, pending, shadowdark, choosingHolder, o
   return <li aria-labelledby={labelId} className="grid gap-1.5 rounded border border-ink-muted/30 p-2">
     <div className="flex flex-wrap items-baseline gap-x-2">
       <strong id={labelId} className="break-words text-xs">{name}</strong>
-      {fuel && <span className="ml-auto text-xs tabular-nums" aria-label="Burn time remaining">{countdown(remaining)}</span>}
+      {fuel && <span className="ml-auto text-xs tabular-nums" aria-label="Burn time remaining">{fuel.durationRounds === undefined ? countdown(remaining) : `${remaining} ${remaining === 1 ? 'round' : 'rounds'}`}</span>}
     </div>
     <p className="text-xs text-ink-secondary">
       {currentHolder ? tokenDisplayName(currentHolder) : fixed} · {radius} · {lightStatus(light, now)}
@@ -192,11 +197,11 @@ function ManagedRow({ light, tokens, now, pending, shadowdark, choosingHolder, o
         <button className={button} type="button" disabled={pending} onClick={() => {
           if (mode === 'fresh') setConfirm('fresh');
           else onCommand({ ...target, action: 'ignite', mode });
-        }}>{remaining < fuel.durationMs ? 'Relight' : 'Ignite'}</button>
+        }}>{remaining < (fuel.durationRounds ?? fuel.durationMs) ? 'Relight' : 'Ignite'}</button>
       </>}
       {active && <>
         {act('Douse', { ...target, action: 'douse' })}
-        {act(clock?.deadline === null ? 'Resume clock' : 'Pause clock', { ...target, action: clock?.deadline === null ? 'resume' : 'pause' })}
+        {act(paused ? 'Resume clock' : 'Pause clock', { ...target, action: paused ? 'resume' : 'pause' })}
       </>}
       {(!fuel || active) && act(light.enabled ? (fuel ? 'Cover' : 'Disable') : (fuel ? 'Uncover' : 'Enable'),
         { ...target, action: 'emit', enabled: !light.enabled })}
@@ -232,7 +237,13 @@ function ManagedRow({ light, tokens, now, pending, shadowdark, choosingHolder, o
   </li>;
 }
 
-export default function ManagedLightControls({ lights, tokens, focus, shadowdarkScale, defaults, onCommand }: ControlsProps) {
+export default function ManagedLightControls({ campaignId, lights, tokens, focus, shadowdarkScale, defaults, onCommand }: ControlsProps) {
+  const roundPolicy = useQuery({
+    queryKey: ['solo-round-lights', campaignId],
+    queryFn: () => api.soloRoundLights(campaignId!),
+    enabled: Boolean(campaignId && shadowdarkScale !== undefined),
+    retry: false,
+  });
   const [setup, setSetup] = useState<Setup | null>(null);
   useEffect(() => {
     if (focus) setSetup({ kind: 'new', tokenId: focus.tokenId });
@@ -263,7 +274,7 @@ export default function ManagedLightControls({ lights, tokens, focus, shadowdark
     }
   };
 
-  return <section aria-label="Manage light sources" className="grid max-w-[min(17rem,80vw)] gap-2 rounded bg-surface p-2 text-ink">
+  return <section aria-label="Manage Lights" className="grid max-w-[min(17rem,80vw)] gap-2 rounded bg-surface p-2 text-ink">
     <div className="flex flex-wrap items-center justify-between gap-1">
       <h3 className="text-xs font-semibold">Light sources</h3>
       {tokens.length > 0 && <button className={button} type="button" disabled={pending}
@@ -272,7 +283,7 @@ export default function ManagedLightControls({ lights, tokens, focus, shadowdark
     {error && <p role="alert" className="break-words text-xs text-danger-ink">{error}</p>}
     {pending && <p role="status" className="text-xs text-ink-secondary">Saving light…</p>}
     {setup && <LightSetup key={setup.kind === 'new' ? setup.tokenId : setup.source.id} setup={setup} tokens={tokens}
-      shadowdarkScale={shadowdarkScale} defaults={defaults} pending={pending}
+      shadowdarkScale={shadowdarkScale} defaults={defaults} pending={pending} roundBased={roundPolicy.data?.enabled}
       onSave={(command) => { void run(command); }} onCancel={() => setSetup(null)} />}
     {lights.length === 0 && !setup && <p className="text-xs text-ink-secondary">Place a fixed light or add one to a token.</p>}
     <ul className="grid max-h-[min(18rem,42dvh)] gap-1 overflow-y-auto">

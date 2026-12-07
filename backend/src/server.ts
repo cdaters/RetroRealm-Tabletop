@@ -2,6 +2,7 @@ import { expireLightClocks, startLightSweep } from './services/lightClocks';
 import { publishLightChanges } from './websocket/managedLights';
 // CRITICAL: Load environment variables FIRST before any imports that use them
 import './config/loadEnvFile';
+import { startAudioSweep } from './services/audioDeadlines';
 
 import { createServer } from 'http';
 import { sessionConfig, sessionPool } from './config/session';
@@ -47,8 +48,10 @@ const io = initializeWebSocket(httpServer);
 // lets the removal of a deleted account's files and the other work started
 // in the background finish, and closes the database and the session store.
 const shutdown = createShutdown({ io, prisma, sessionPool, backups: backupsInProgress, restores: restoresInProgress, files: personalFilesBeingRemoved, background: backgroundWork });
+let stopAudioSweep: (() => void) | undefined;
 let stopLightSweep: (() => void) | undefined;
 onShutdownSignals(async (signal) => {
+  stopAudioSweep?.();
   stopLightSweep?.();
   await shutdown(signal);
 });
@@ -78,6 +81,7 @@ async function start(): Promise<void> {
   } catch (err) {
     logger.warn('Light clocks could not be reconciled at startup', { err });
   }
+  stopAudioSweep = startAudioSweep(io);
   stopLightSweep = startLightSweep((expired) => publishLightChanges(io, [], expired));
   httpServer.listen(PORT, () => {
     logger.info(`CozyVTT Backend running on port ${PORT}`);

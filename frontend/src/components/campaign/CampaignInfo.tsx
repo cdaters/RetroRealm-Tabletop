@@ -1,3 +1,4 @@
+import TreasureParcels from './TreasureParcels';
 // ============================================
 // Campaign Info Component
 // Displays campaign name, description, status
@@ -12,6 +13,8 @@ import type { AccessRevoked, CampaignStatus } from '@/types';
 import GameSystemBadge from '../common/GameSystemBadge';
 import InvitePlayerModal from './InvitePlayerModal';
 import LeaveCampaign from './LeaveCampaign';
+import RandomTables from './RandomTables';
+import SoloWorkspace from './SoloWorkspace';
 import { AboutButton } from '../common/AboutDialog';
 
 interface CampaignInfoProps {
@@ -176,7 +179,10 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
       )}
 
       {/* The credits for the game rules the sheets and creatures here use. */}
-      <div className="pt-2 border-t border-moss-green/20 flex justify-center">
+      <div className="pt-2 border-t border-moss-green/20 flex flex-wrap justify-center gap-2">
+        {userRole === CampaignRole.GM && <TreasureParcels campaignId={campaign.id} shadowdark={campaign.gameSystem === 'SHADOWDARK'} />}
+        {userRole === CampaignRole.GM && <RandomTables key={campaign.id} campaignId={campaign.id} />}
+        {userRole === CampaignRole.GM && campaign.gameSystem === 'SHADOWDARK' && <SoloWorkspace key={campaign.id} campaignId={campaign.id} />}
         <AboutButton />
       </div>
 

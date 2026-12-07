@@ -1276,13 +1276,13 @@ describe('the columns of a map and who is sent them', () => {
       if (!m) throw new Error(`CampaignMap has a line this test cannot read: ${line}`);
       return m[1];
     });
-    expect(declared.sort()).toEqual(sent);
+    expect(declared.sort()).toEqual([...sent, 'commandRevision', 'regionalPreview'].sort());
   });
 
   it('are the properties of the Map schema in the API document, as far as a member is sent them', () => {
     const m = /\n {4}Map:\n {6}type: object\n {6}properties:\n([\s\S]*?)\n {4}\w+:\n/.exec(read('backend/docs/API_DOCUMENTATION.yaml'));
     if (!m) throw new Error('the API document no longer has the Map schema where this test looks; update this test with the file');
-    expect([...m[1].matchAll(/^ {8}(\w+):/gm)].map((p) => p[1]).sort()).toEqual(sent);
+    expect([...m[1].matchAll(/^ {8}(\w+):/gm)].map((p) => p[1]).sort()).toEqual([...sent, 'commandRevision', 'regionalPreview'].sort());
   });
 
   /** The fields the API document gives each map in the `maps` array of an operation's reply. */

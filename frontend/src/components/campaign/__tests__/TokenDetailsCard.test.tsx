@@ -15,6 +15,14 @@ const wolf = {
 } as unknown as Token;
 
 describe('TokenDetailsCard', () => {
+  it('renders the server’s coarse band without reconstructing a creature’s HP', () => {
+    render(<TokenDetailsCard token={{ ...wolf, healthBand: 'Wounded', metadata: { healthReportStyle: 'bar' } }}
+      square={wolf.position} hp={null} mayMove={false} />);
+    expect(screen.getByText('Wounded')).toBeVisible();
+    expect(screen.getByRole('meter', { name: 'Approximate health' })).toHaveAttribute('aria-valuetext', 'Wounded');
+    expect(screen.queryByText('HP')).toBeNull();
+  });
+
   it('has no close button unless it is given something to close', () => {
     render(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove />);
 

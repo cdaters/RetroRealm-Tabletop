@@ -1,58 +1,48 @@
+import { sceneVisibility, terrainVersion } from './sceneVisibility';
+import { sideOf } from '../websocket/groupInitiative';
 import type { Map as MapRow } from '@prisma/client';
 import { openPicture, encodeRgbaPng } from '../utils/sharpInput';
 import { createHash } from 'node:crypto';
 import { prisma } from '../config/database';
-import type { FogState, WallSegment } from '../types/walls';
-import { extractAssetId } from '../utils/asset-urls';
-import { lightsForMap, managedLights } from '../utils/mapLights';
-import { readTokens } from '../utils/prisma-json';
-import { computeVisibility, isPointVisible } from '../utils/raycasting';
+import type { FogState, LightClockSnapshot } from '../types/walls';
+import { pathAudience, pathBoundary, pathPicture, pathVersionKey, pathVersions, terrainAsset, terrainRaster, unpackTerrain } from './pathTerrain';
+import { managedLights } from '../utils/mapLights';
 import { storedFilePath } from '../utils/storedPath';
-import { tokenCentre } from '../utils/tokenCentre';
-import { tokenSentTo } from '../utils/tokenMask';
-import { tierAt, type Viewer, type Lit } from '../utils/visibilityRule';
+import type { Viewer, Lit, AmbientLight } from '../utils/visibilityRule';
 import { tabletopMask } from '../utils/tabletopMask';
 import { getState } from '../websocket/initiativeState';
-import { loadFogState, fogFits } from '../websocket/shared';
 import { loadLightClocks } from './lightClocks';
 
 // Only a finished, redacted bitmap leaves the server. In particular a display
 // cannot remove a browser overlay to recover the underlying map or secret walls.
 const pictures = new Map<string, string>();
-async function terrain(
+export async function sceneTerrain(
   map: MapRow,
   spirit: boolean,
   viewers: Viewer[],
   lights: Lit[],
   fog: FogState | null,
+  ambient: AmbientLight,
   previous?: string,
+  audience?: string,
 ) {
-  const id = extractAssetId(spirit && map.spiritLayerUrl ? map.spiritLayerUrl : map.baseLayerUrl);
-  const asset = id
-    ? await prisma.asset.findFirst({
-        where: {
-          id,
-          type: 'MAP',
-          OR: [{ scope: 'GLOBAL' }, { scope: 'CAMPAIGN', campaignId: map.campaignId }],
-        },
-        select: { filePath: true },
-      })
-    : null;
-  const fullWidth = map.width * map.gridSize,
-    fullHeight = map.height * map.gridSize;
-  const scale = Math.min(1, 1600 / Math.max(fullWidth, fullHeight));
-  const width = Math.max(1, Math.round(fullWidth * scale)),
-    height = Math.max(1, Math.round(fullHeight * scale));
+  const asset = await terrainAsset(map, spirit);
+  const { width, height, mapWidth: fullWidth, mapHeight: fullHeight } = terrainRaster(map);
+  const picture = map.explorePaths && asset ? await pathPicture(asset.filePath) : null;
+  const version = audience && map.explorePaths && map.explorationEnabled
+    ? pathVersions(map.explorationVersions)[pathVersionKey(audience, spirit)] : undefined;
+  const identity = version && audience ? { mapId_audience_spirit: { mapId: map.id, audience, spirit } } : undefined;
+  const saved = identity ? await prisma.pathExploration.findUnique({ where: identity, select: { boundary: true, membershipId: true } }) : null;
   const fogRevision = createHash('sha256')
     .update(JSON.stringify([map.fogEnabled, fog?.revealed]))
     .digest('hex');
-  const memory = map.explorationEnabled
+  const memory = !map.explorePaths && map.explorationEnabled
     ? createHash('sha256')
         .update(
           JSON.stringify([
             map.id,
             spirit,
-            map.baseLayerUrl,
+            map.baseLayerUrl || map.imageUrl,
             map.spiritLayerUrl,
             asset,
             width,
@@ -69,14 +59,15 @@ async function terrain(
         asset,
         fullWidth,
         fullHeight,
-        map.baseLayerUrl,
+        map.baseLayerUrl || map.imageUrl,
         map.spiritLayerUrl,
         viewers,
         lights,
         map.lightingEnabled,
-        map.globalIllumination,
+        ambient,
         fogRevision,
         memory,
+        ...(map.explorePaths ? [version, audience, saved, picture?.digest] : []),
       ]),
     )
     .digest('hex');
@@ -87,18 +78,25 @@ async function terrain(
       { width, height, mapWidth: fullWidth, mapHeight: fullHeight },
       viewers,
       lights,
-      map.globalIllumination,
+      ambient,
       map.lightingEnabled,
       map.fogEnabled,
       fog,
     );
+    const matching = identity && saved?.boundary === pathBoundary(map, spirit, picture?.digest, fog)
+      ? await prisma.pathExploration.findUnique({ where: identity, select: { pixels: true, boundary: true } }) : null;
+    const remembered = matching && matching.boundary === saved?.boundary
+      ? unpackTerrain(matching.pixels, width, height) : undefined;
     const pixels = asset
-      ? await (await openPicture(storedFilePath(asset.filePath))).resize(width, height, { fit: 'fill' })
+      ? await (await openPicture(picture?.data ?? storedFilePath(asset.filePath))).resize(width, height, { fit: 'fill' })
           .toColourspace('srgb').ensureAlpha().raw().toBuffer()
       : Buffer.alloc(width * height * 4, Buffer.from([87, 82, 74, 255]));
     for (let i = 0; i < mask.length; i++) {
       const offset = 4 * i;
-      if (!mask[i]) pixels.fill(0, offset, offset + 4);
+      if (!mask[i] && remembered && (remembered[i >> 3] & (1 << (i & 7)))) {
+        const grey = Math.round((pixels[offset] * 0.3 + pixels[offset + 1] * 0.59 + pixels[offset + 2] * 0.11) * 0.30);
+        pixels.fill(grey, offset, offset + 3);
+      } else if (!mask[i]) pixels.fill(0, offset, offset + 4);
       else if (mask[i] === 1) for (let c = 0; c < 3; c++) pixels[offset + c] >>= 1;
     }
     data = (await encodeRgbaPng(pixels,width,height)).toString('base64');
@@ -108,52 +106,10 @@ async function terrain(
   return { key, data, memory };
 }
 
-export async function tabletopView(map: MapRow, spirit: boolean, previous?: string) {
-  const width = map.width * map.gridSize,
-    height = map.height * map.gridSize;
-  const tokens = readTokens(map.tokens).filter((t) => t.visible && t.layer === (spirit ? 'spirit' : 'token'));
-  const party = tokens.filter((t) => (t.type === 'player' || (!t.type && t.characterId)) && !t.obscured);
-  const walls = (Array.isArray(map.wallSegments) ? map.wallSegments : []) as unknown as WallSegment[];
-  const viewers: Viewer[] = map.lightingEnabled
-    ? party
-        .filter((t) => t.visionEnabled !== false)
-        .map((t) => {
-          const p = tokenCentre(t, map.gridSize, map.height);
-          return {
-            cx: p.x,
-            cy: p.y,
-            sight: computeVisibility(p, walls, width, height, 0),
-            darkvisionPx: (t.sightRadius ?? 0) * map.gridSize,
-            selfPx: (Math.max(t.size.width, t.size.height) * map.gridSize) / 2,
-          };
-        })
-    : [];
-  const clocks = await loadLightClocks([map]);
-  const lights: Lit[] = map.lightingEnabled
-    ? lightsForMap(map, clocks, false, spirit, Date.now())
-        .filter((l) => l.enabled && l.dimRadius > 0)
-        .map((l) => ({
-          cx: l.x,
-          cy: l.y,
-          brightPx: l.brightRadius * map.gridSize,
-          dimPx: l.dimRadius * map.gridSize,
-          reach: computeVisibility(l, walls, width, height, l.dimRadius * map.gridSize),
-        }))
-    : [];
-  const fog = map.fogEnabled && fogFits(map) ? loadFogState(map, map.fogData as unknown as FogState) : null;
-  const revealed = (x: number, y: number) =>
-    !map.fogEnabled ||
-    !!fog?.revealed[Math.floor(y / map.gridSize) * map.width + Math.floor(x / map.gridSize)];
-  const shown = tokens
-    .filter((t) => {
-      const pt = tokenCentre(t, map.gridSize, map.height);
-      return (
-        revealed(pt.x, pt.y) &&
-        (!map.lightingEnabled ||
-          tierAt(pt, viewers, lights, map.globalIllumination, isPointVisible) !== 'dark')
-      );
-    })
-    .map((t) => tokenSentTo(t, false));
+export async function tabletopView(map: MapRow, spirit: boolean, previous?: string, ambient: AmbientLight = map.globalIllumination, playerId?: string, sampledClocks?: ReadonlyMap<string, LightClockSnapshot>) {
+  const clocks = sampledClocks ?? await loadLightClocks([map]);
+  const visibility = sceneVisibility(map, spirit, ambient, clocks, playerId);
+  const { party, shown, viewers, lights, fog } = visibility;
   const allowed = new Set(shown.map((t) => t.id));
   const partyIds = new Set(party.map((t) => t.id));
   const timers = managedLights(map.lights).flatMap((l) => {
@@ -167,6 +123,7 @@ export async function tabletopView(map: MapRow, spirit: boolean, previous?: stri
         name: l.management.inventoryItem ? l.management.name : 'Carried light',
         deadline: clock.deadline,
         remainingMs: clock.remainingMs,
+        remainingRounds: clock.remainingRounds,
       },
     ];
   });
@@ -176,7 +133,8 @@ export async function tabletopView(map: MapRow, spirit: boolean, previous?: stri
     name: map.name,
     width: map.width,
     height: map.height,
-    terrain: await terrain(map, spirit, viewers, lights, fog, previous),
+    ...(playerId && map.protectedArtwork && { terrainVersion: terrainVersion(map, spirit, ambient, visibility) }),
+    terrain: await sceneTerrain(map, spirit, viewers, lights, fog, ambient, previous, party.length ? pathAudience(playerId) : undefined),
     tokens: shown.map((t) => ({
       id: t.id,
       name: t.name,
@@ -187,6 +145,8 @@ export async function tabletopView(map: MapRow, spirit: boolean, previous?: stri
       conditions: t.conditions ?? [],
     })),
     timers,
+    ...(combat.group && combat.combatants.some(c => c.mapId === map.id && allowed.has(c.tokenId) && sideOf(c) === combat.group?.turn)
+      ? { groupTurn: combat.group.turn, combatRound: combat.round } : {}),
     initiative: combat.active
       ? combat.combatants
           .filter((c) => c.mapId === map.id && allowed.has(c.tokenId))

@@ -9,13 +9,15 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { toggleAtmosphereMute } from '@/hooks/useAtmosphereMute';
 import type { Campaign, CampaignRole } from '@/types';
 
 const TRACK = '11111111-1111-4111-8111-111111111111';
 
 class FakeAudio {
   loop = true;
+  muted = false;
   volume = 0;
   src = '';
   private listeners = new Map<string, Set<() => void>>();
@@ -116,4 +118,33 @@ describe('AtmospherePlayer after a track ends', () => {
     lastAudio().dispatch('ended');
     expect(emitAtmosphereAudioSet).not.toHaveBeenCalled();
   });
+});
+
+it('mutes only this output and keeps the local choice when the table reopens', () => {
+  const first = render(<AtmospherePlayer />);
+  act(toggleAtmosphereMute);
+  expect(lastAudio().muted).toBe(true);
+  expect(emitAtmosphereAudioSet).not.toHaveBeenCalled();
+  first.unmount();
+  const next = render(<AtmospherePlayer />);
+  expect(lastAudio().muted).toBe(true);
+  act(toggleAtmosphereMute);
+  expect(lastAudio().muted).toBe(false);
+  next.unmount();
+});
+
+it('waits for a gesture after an autoplay refusal and releases the retry on leaving', async () => {
+  const refusal = new DOMException('A gesture is required', 'NotAllowedError');
+  const play = vi.spyOn(FakeAudio.prototype, 'play').mockRejectedValue(refusal);
+  try {
+    const page = render(<AtmospherePlayer />);
+    await act(async () => {});
+    fireEvent.click(document);
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+    page.unmount();
+    fireEvent.click(document);
+    expect(play).toHaveBeenCalledTimes(2);
+  } finally {
+    play.mockRestore();
+  }
 });

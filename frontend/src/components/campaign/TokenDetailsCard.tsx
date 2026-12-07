@@ -121,6 +121,16 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
                 </Row>
               )}
 
+              {!hp && token.healthBand && (
+                <Row label="Health">
+                  {token.metadata?.healthReportStyle === 'bar' && (
+                    <meter min={0} max={3} aria-label="Approximate health" aria-valuetext={token.healthBand}
+                      value={['Down', 'Badly wounded', 'Wounded', 'Uninjured'].indexOf(token.healthBand)}
+                      className="mr-2 w-14" />
+                  )}
+                  {token.healthBand}
+                </Row>
+              )}
               {conditions.length > 0 && (
                 <Row label="Conditions">
                   <span className="flex flex-wrap gap-1">

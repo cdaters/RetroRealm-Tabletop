@@ -1,3 +1,4 @@
+import { approvedLighting, playerAmbient, sceneVisibility, terrainVersion, sceneCommandRevision } from '../../services/sceneVisibility';
 import { loadLightClocks } from '../../services/lightClocks';
 import { lightsForPlayerSight } from '../../utils/spirit-layer';
 // ============================================
@@ -23,7 +24,7 @@ import { toJson } from '../../utils/prisma-json';
 import { canReachDoor, REACH_REFUSED } from '../../utils/movement';
 import { seesCurrentPlane } from '../../utils/spirit-layer';
 import { readTokens } from '../../utils/prisma-json';
-import { canReadMap, canToggleDoor } from '../../services/permissions';
+import { canReadMap, canToggleDoor, currentPlayerCommand } from '../../services/permissions';
 import { wallOutsideMap, WALL_OUTSIDE_MAP_MESSAGE } from '../../validators/maps';
 import { withMapsLocked } from '../../utils/mapTokens';
 import { echoedOpId } from '../opId';
@@ -197,7 +198,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
    * wall:update — Update a wall segment; a player may only open or close an unlocked door, and cannot move it.
    * Players may only toggle unlocked doors.
    */
-  socket.on('wall:update', async (data: { mapId: string; segment: unknown; opId?: unknown }) => {
+  socket.on('wall:update', async (data: { mapId: string; segment: unknown; opId?: unknown; commandRevision?: unknown }) => {
     try {
       if (!socket.campaignId) return;
       if (!canToggleDoor(socket.role)) {
@@ -228,7 +229,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
         // a prepared map is the GM's until they switch to it.
         const map = await tx.map.findUnique({
           where: { id: mapId },
-          select: { ...EXTENT, tokens: true, feetPerSquare: true, doorReachFeet: true, wallSegments: true, lightingEnabled: true, fogEnabled: true, fogData: true, campaign: { select: { currentMapId: true, spiritLayerEnabled: true } } },
+          include: { illuminationPlan: approvedLighting, campaign: { select: { currentMapId: true, spiritLayerEnabled: true } } },
         });
         if (!map || map.campaignId !== campaignId || !canReadMap(role, mapId, map.campaign.currentMapId)) {
           return { refused: 'Map not found' };
@@ -236,6 +237,17 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
 
         const existing = (Array.isArray(map.wallSegments) ? map.wallSegments : []) as unknown as WallSegment[];
         const idx = existing.findIndex((s) => s.id === sent.id);
+        if (role !== 'GM' && map.protectedArtwork) {
+          const seat = await currentPlayerCommand(tx, campaignId, mapId, userId);
+          if (!seat || idx < 0) return { refused: 'Door unavailable' };
+          const plane = seesCurrentPlane('PLAYER', seat.spiritLayerEnabled, readTokens(map.tokens), userId);
+          const ambient = playerAmbient(map);
+          const scene = sceneVisibility(map, plane, ambient, await loadLightClocks([map], tx), userId);
+          const picture = terrainVersion(map, plane, ambient, scene);
+          if (!scene.identifiesDoor(existing[idx]) || data.commandRevision !== sceneCommandRevision(map, userId, picture)) {
+            return { refused: 'Door unavailable' };
+          }
+        }
         if (idx === -1) return { refused: 'Wall segment not found' };
 
         // Non-GM users may only toggle unlocked doors (door-closed ↔ door-open),
@@ -253,7 +265,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
           // refused if it went out of it, and on a map lit since then, with
           // no sight worked out, no door is seen yet.
           const door = existing[idx];
-          if (map.lightingEnabled && !(sight?.seesPoint((door.x1 + door.x2) / 2, (door.y1 + door.y2) / 2) ?? false)) {
+          if (!map.protectedArtwork && map.lightingEnabled && !(sight?.seesPoint((door.x1 + door.x2) / 2, (door.y1 + door.y2) / 2) ?? false)) {
             return { refused: 'You cannot see that door', current: door };
           }
           // Under manual fog, only a door beside a revealed square: one
@@ -381,7 +393,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
 
       const map = await prisma.map.findUnique({
         where: { id: mapId },
-        select: { campaignId: true, wallSegments: true, campaign: { select: { currentMapId: true } } },
+        include: { illuminationPlan: approvedLighting, campaign: { select: { currentMapId: true, spiritLayerEnabled: true } } },
       });
       if (!map || map.campaignId !== socket.campaignId) return;
       // A prepared map is the GM's alone; a player is answered only about
@@ -389,7 +401,17 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       if (!canReadMap(socket.role, mapId, map.campaign.currentMapId)) return;
 
       // A locked door goes to anyone but the GM as a closed one.
-      emitNewestState(socket, 'walls:replaced', { mapId, segments: wallsSentTo(socket.role, map.wallSegments) }, mapId);
+      const role = socket.role;
+      const userId = socket.userId;
+      let segments = wallsSentTo(role, map.wallSegments);
+      if (map.protectedArtwork && role !== 'GM') {
+        const clocks = await loadLightClocks([map]);
+        const plane = seesCurrentPlane(role ?? 'PLAYER', map.campaign.spiritLayerEnabled, readTokens(map.tokens), userId ?? '');
+        const scene = role === 'PLAYER' && userId && sceneVisibility(map, plane, playerAmbient(map), clocks, userId);
+        segments = scene ? wallsSentTo('GM', map.wallSegments).filter(scene.identifiesDoor).map(w => wallSentTo(role, w)) : [];
+      }
+      if (role === socket.role && socket.campaignId === map.campaignId)
+        emitNewestState(socket, 'walls:replaced', { mapId, segments }, mapId);
     } catch (error) {
       logger.error('walls:request failed', { err: error });
     }

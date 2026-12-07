@@ -1,3 +1,6 @@
+import { resendInitiative } from './handlers/initiative';
+import { sharedPicturesForSeats } from '../services/playerMapArtwork';
+import { approvedLighting } from '../services/sceneVisibility';
 import { loadLightClocks } from '../services/lightClocks';
 // ============================================
 // WebSocket shared state & helpers
@@ -584,15 +587,23 @@ export async function broadcastMapData(
   // carries the table's. Asked here, after the reads above, as well as by
   // each caller: a resend that passed its caller's check can still be under
   // way when the GM switches maps, and would put the table back.
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
-  if (campaign?.currentMapId !== map.id) return;
+  const viewers = members.map(s => s as unknown as AuthenticatedSocket)
+    .flatMap(s => s.userId && s.role !== 'GM' ? [s.userId] : []);
+  const shared = await sharedPicturesForSeats([map], viewers);
+  const campaign = await prisma.campaign.findUnique({
+    where: { id: campaignId }, select: { currentMap: { select: { id: true, updatedAt: true, protectedArtwork: true, illuminationPlan: approvedLighting } } },
+  });
+  const current = campaign?.currentMap;
+  if (current?.id !== map.id || ((current.protectedArtwork || map.protectedArtwork) && +current.updatedAt !== +map.updatedAt)) return;
+  const presentedMap = { ...map, protectedArtwork: current.protectedArtwork, illuminationPlan: current.illuminationPlan };
   for (const s of stillInCampaign(members, campaignId)) {
     const member = s as unknown as AuthenticatedSocket;
     if (audience === 'players' && member.role === 'GM') continue;
     const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
-    const mapData = filterMapData(map, member.role || 'PLAYER', spiritVisible, member.userId, clocks);
+    const mapData = filterMapData(presentedMap, member.role || 'PLAYER', spiritVisible, member.userId, clocks, shared.get(member.userId ?? ''));
     s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
   }
+  if (current.protectedArtwork) await resendInitiative(campaignId);
 }
 
 /**
@@ -626,7 +637,7 @@ export function resendSightAfterChange(io: Server, campaignId: string, mapId: st
         prisma.map.findUnique({ where: { id: mapId } }),
         prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
       ]);
-      if (!map || map.campaignId !== campaignId || !map.lightingEnabled || campaign?.currentMapId !== mapId) return;
+      if (!map || map.campaignId !== campaignId || (!map.lightingEnabled && !map.protectedArtwork) || campaign?.currentMapId !== mapId) return;
       await broadcastMapData(io, campaignId, map, 'players');
     } catch (err) {
       logger.warn('Players not sent their sight after a light or wall change; the change stands', { err, mapId });

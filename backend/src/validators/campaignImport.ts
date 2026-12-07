@@ -1,3 +1,11 @@
+import { preparedSoundscape, maxMapSoundscapes } from './soundscapes';
+import { cueDefinition, maxSoundCues } from './soundboard';
+import { soundEmitterDefinition, MAX_MAP_EMITTERS } from './soundEmitter';
+import { illuminationRegions } from './illuminationPlan';
+import { privateRooms } from '../services/privateRoomArchive';
+import { partyArchive } from '../services/partyArchive';
+import { awardArchive, MAX_ARCHIVED_AWARDS } from '../services/treasureAwardArchives';
+import { encounterArchive } from '../services/encounterArchives';
 /**
  * Campaign Import Zod Validation Schemas
  * Strict schemas for every JSON file inside a .cozyvtt archive.
@@ -113,12 +121,27 @@ export const ManifestSchema = z.object({
   tokenTemplateCount: z.number().int().min(0),
   assetCount: z.number().int().min(0).max(IMPORT_LIMITS.MAX_FILE_COUNT),
   includesAudio: z.boolean(),
+  privateRoomCount: z.int().min(0).max(10000).optional(),
+  privateSheetCount: z.int().min(0).max(1000).optional(),
+  awardReceiptCount: z.int().min(0).max(MAX_ARCHIVED_AWARDS).optional(),
   totalSizeBytes: z.number().int().min(0),
 }).strip();
 
 // ── Campaign settings ───────────────────────────────────────────────────────
 
 export const CampaignSettingsSchema = z.object({
+  soundscapes: z.array(z.strictObject({mapIndex:z.int().nonnegative(), scenes:z.array(preparedSoundscape).min(1).max(maxMapSoundscapes)
+    .refine(rows=>new Set(rows.map(r=>r.sceneKey)).size===rows.length)})).max(IMPORT_LIMITS.MAX_FILE_COUNT)
+    .refine(rows=>new Set(rows.map(r=>r.mapIndex)).size===rows.length).optional(),
+  soundboard: z.array(cueDefinition).max(maxSoundCues).refine(rows => new Set(rows.map(r => r.cueKey)).size === rows.length, 'Repeated soundboard cue').optional(),
+  mapSounds: z.array(z.strictObject({
+    mapIndex: z.int().nonnegative(), sources: z.array(soundEmitterDefinition.extend({ enabled: z.boolean() })).min(1).max(MAX_MAP_EMITTERS)
+      .refine(rows => new Set(rows.map(r => r.sourceKey)).size === rows.length, 'Repeated map sound'),
+  })).max(IMPORT_LIMITS.MAX_FILE_COUNT).refine(maps => new Set(maps.map(m => m.mapIndex)).size === maps.length, 'Repeated sound map').optional(),
+  ambientLayers: z.array(z.strictObject({
+    slot: z.number().int().min(1).max(4), assetId: z.string().uuid(), loop: z.boolean(),
+    volume: z.number().min(0).max(1), fadeMs: z.number().int().min(0).max(5000),
+  })).max(4).refine(rows => new Set(rows.map(row => row.slot)).size === rows.length, 'Repeated ambient channel').optional(),
   name: z.string().min(1).max(CAMPAIGN_LIMITS.maxNameLength),
   description: z.string().max(CAMPAIGN_LIMITS.maxDescriptionLength).nullable().optional(),
   gameSystem: z.unknown().optional(),
@@ -131,6 +154,13 @@ export const CampaignSettingsSchema = z.object({
   // Absent from archives made before the setting; such a campaign imports
   // with players allowed to draw, as every campaign had at the upgrade.
   playersMayDraw: z.boolean().optional().catch(undefined),
+  privateRooms: privateRooms.optional(),
+  party: partyArchive.optional(),
+  awardHistory: awardArchive.optional(),
+  encounters: encounterArchive.optional(),
+  roundLighting: z.strictObject({
+    completed: z.int().min(0).max(2147483646), interrupted: z.boolean(), encounterRound: z.int().min(0).max(2147483646),
+  }).optional(),
 }).strip();
 
 // ── Token (within a map) ────────────────────────────────────────────────────
@@ -157,6 +187,8 @@ export const ImportTokenSchema = z.object({
   disposition: TokenDispositionSchema,
   hp: ImportHpSchema,
   showHpBar: z.boolean().optional().catch(undefined),
+  // Carry the GM’s display preference without copying arbitrary token metadata.
+  metadata: z.object({ healthReportStyle: z.enum(['words', 'bar', 'hidden']) }).optional().catch(undefined),
   notes: z.string().max(5000).nullable().optional(),
   initiative: z.number().nullable().optional().catch(null),
   sightRadius: TokenSightRadiusSchema.nullable().optional().catch(null),
@@ -222,9 +254,12 @@ export const ImportMapSchema = z.object({
   lightingEnabled: z.boolean().optional().catch(undefined),
   fogEnabled: z.boolean().optional().catch(undefined),
   globalIllumination: z.boolean().optional().catch(undefined),
+  illuminationRegions: illuminationRegions.optional(),
+  explorePaths: z.boolean().optional().catch(undefined),
   explorationEnabled: z.boolean().optional().catch(undefined),
   lights: z.unknown().optional(),
   managedLights: z.unknown().optional(),
+  droppedLights: z.unknown().optional(),
 }).strip();
 
 // ── Creature template ───────────────────────────────────────────────────────

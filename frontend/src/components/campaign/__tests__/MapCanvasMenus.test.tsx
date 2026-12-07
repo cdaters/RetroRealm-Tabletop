@@ -16,6 +16,7 @@
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CampaignRole, TokenLayer, TokenType, type CampaignMap, type RosterMember, type Token } from '@/types';
 import type { WallSegment } from '@/types/walls';
 import { contact, mouse } from '@/test/pointer';
@@ -300,7 +301,7 @@ const ROTATE = ['Rotate Left [Turn 45 degrees anticlockwise]', 'Rotate Right [Tu
 /** The GM's items after any Roll... of the creature's, for a creature on the material plane. */
 const GM_ITEMS = [
   'Edit Token (brand, bold)',
-  'Manage Light Sources',
+  'Manage Lights',
   'Add to Initiative (accent)',
   'Duplicate Token',
   'Save as Template',
@@ -413,7 +414,7 @@ describe("the GM's token menu", () => {
       ...ROTATE,
       'Roll...',
       'Edit Token (brand, bold)',
-      'Manage Light Sources',
+      'Manage Lights',
       'Add to Initiative (accent)',
       'Duplicate Token',
       'Save as Template',
@@ -459,7 +460,7 @@ describe('the token menu in Player Preview', () => {
     render(<MapCanvas />);
     show(hero('char-alice', 'alice'), goblin({ visible: false, position: { x: 3, y: 10 } }));
     fireEvent.click(screen.getByRole('button', { name: 'Preview Player View' }));
-    const previewItems = GM_ITEMS.filter((row) => row !== 'Manage Light Sources');
+    const previewItems = GM_ITEMS.filter((row) => row !== 'Manage Lights');
 
     rightClick(2, 19);
     expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...ROTATE, ...previewItems]);
@@ -649,7 +650,9 @@ describe('crossing to the spirit realm', () => {
 describe('what each item does', () => {
   /** Open the menu on `target`, choose `label`, and say whether the menu closed. */
   async function chooseOn(target: Token, label: string, onEditToken = vi.fn()) {
-    render(<MapCanvas onEditToken={onEditToken} />);
+    render(<QueryClientProvider client={new QueryClient()}>
+      <MapCanvas onEditToken={onEditToken} />
+    </QueryClientProvider>);
     show(target);
     fireEvent.contextMenu(surface(), at(target.position.x, target.position.y));
     await choose(label);
@@ -691,9 +694,9 @@ describe('what each item does', () => {
   });
 
   it('opens light management with the standalone token selected', async () => {
-    const { closed } = await chooseOn(goblin(), 'Manage Light Sources');
+    const { closed } = await chooseOn(goblin(), 'Manage Lights');
     expect(closed).toBe(true);
-    expect(screen.getByRole('region', { name: 'Manage light sources' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Manage Lights' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Holder' })).toHaveValue('tok-goblin');
   });
 

@@ -38,7 +38,9 @@ export const TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE = 'The token image must be 
 export const CharacterLinkSchema = z.strictObject({
   from: z.uuid().nullable(),
   to: z.uuid().nullable(),
-});
+  restoreOwner: z.uuid().optional(),
+}).refine(link => !link.restoreOwner || (link.from === null && link.to !== null),
+  'Restoring an owner requires an unlinked player token and a destination sheet.');
 
 export const TokenSizeSchema = z.object({
   width: z.number().int().min(1).max(10),

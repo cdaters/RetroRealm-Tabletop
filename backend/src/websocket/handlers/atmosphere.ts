@@ -54,7 +54,7 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
    * track the GM cannot read answers the same as one that does not exist, so
    * the reply cannot be used to discover which ids are real.
    */
-  socket.on('atmosphere.audio.set', async (data: { assetId: string | null; volume?: number; loop?: boolean }) => {
+  socket.on('atmosphere.audio.set', async (data: { assetId: string | null; volume?: number; loop?: boolean; transport?: 'pause' | 'resume'; revision?: string }) => {
     try {
       if (!socket.campaignId || !socket.userId) return;
       if (!withinCeiling(socket, 'atmosphere.audio.set')) return;
@@ -67,6 +67,7 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
       const result = await setCampaignAmbientAudio(io, socket.campaignId, socket.userId, data.assetId ?? null, {
         volume: data.volume,
         loop: data.loop,
+        transport: data.transport, revision: data.revision,
       });
       if (!result.ok) {
         socket.emit('error', { message: result.message ?? 'Failed to set atmosphere audio' });

@@ -59,7 +59,7 @@ const OPEN_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants
  * Open `file` to read it, if it is a regular file and its own name is not a
  * symbolic link. Null if it is gone or is not a regular file.
  */
-async function openRegularFile(file: string): Promise<{ handle: FileHandle; stats: Stats } | null> {
+export async function openRegularFile(file: string): Promise<{ handle: FileHandle; stats: Stats } | null> {
   let handle: FileHandle;
   try {
     handle = await fs.open(file, OPEN_FLAGS);

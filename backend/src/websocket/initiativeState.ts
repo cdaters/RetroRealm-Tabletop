@@ -1,3 +1,5 @@
+import { sideOf, type GroupRound, type InitiativeSide } from './groupInitiative';
+
 /**
  * Initiative State Manager
  * In-memory store for per-campaign combat state.
@@ -31,6 +33,8 @@ export interface CombatState {
   currentTokenId: string | null;
   /** Ordered list of combatants (descending by initiative) */
   combatants: CombatantEntry[];
+  group?: GroupRound;
+  groupTurn?: InitiativeSide;
 }
 
 const campaignStates = new Map<string, CombatState>();
@@ -168,6 +172,7 @@ export function withoutCombatants(state: CombatState, gone: (entry: CombatantEnt
   const kept = state.combatants.filter((c) => !gone(c));
   if (kept.length === state.combatants.length) return null;
   if (kept.length === 0) return defaultState();
+  if (state.group) return { ...state, combatants: kept };
   let { currentTokenId, round } = state;
   const currentIndex = state.combatants.findIndex((c) => c.tokenId === currentTokenId);
   if (currentIndex !== -1 && gone(state.combatants[currentIndex])) {
@@ -242,5 +247,11 @@ export function projectCombatState(
     });
   }
   const currentTokenId = combatants.some((c) => c.tokenId === state.currentTokenId) ? state.currentTokenId : null;
-  return { active: state.active, round: state.round, currentTokenId, combatants };
+  const groupTurn = state.group && (isGM || combatants.some(entry => sideOf(entry) === state.group?.turn))
+    ? state.group.turn
+    : undefined;
+  return { active: state.active, round: state.round, currentTokenId, combatants,
+    ...(groupTurn ? { groupTurn } : {}),
+    ...(state.group && isGM ? { group: state.group } : {}),
+  };
 }

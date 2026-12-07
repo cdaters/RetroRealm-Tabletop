@@ -347,6 +347,11 @@ multer 2.x
   License: MIT
   https://github.com/expressjs/multer
 
+music-metadata 13.x
+  Copyright © 2026 Borewit
+  License: MIT
+  https://github.com/Borewit/music-metadata
+
 nodemailer 10.x
   Copyright (c) Andris Reinman
   License: MIT-0
@@ -649,3 +654,32 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 Creative Commons Attribution 4.0 International (CC-BY 4.0)
 -----------------------------------------------------------
 Full text available at: https://creativecommons.org/licenses/by/4.0/legalcode
+
+================================================================================
+ATLAS VTT SOURCE ADAPTATIONS
+================================================================================
+
+Atlas VTT by Fabian Urbanek and contributors
+License: GNU Affero General Public License version 3 only (AGPL-3.0-only).
+Full license: see LICENSE in the corresponding RetroRealm Tabletop source.
+Atlas source revision: a0eb5c246252c7202db86e04624f3453ff25f273
+Original source paths:
+  src/app/randomTables/tableCells.ts
+  src/app/randomTables/import/delimitedTables.ts (readDelimited)
+RetroRealm source paths:
+  frontend/src/utils/tableImport/markdown.ts
+  frontend/src/utils/tableImport/delimited.ts
+RetroRealm extracted the delimited reader and applied its two-column limits.
+Upstream: https://github.com/atlas-vtt/atlas-vtt
+
+music-metadata 13.1.0 — server-side recording duration
+https://github.com/Borewit/music-metadata
+The MIT License (MIT)
+
+Copyright © 2026 Borewit
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

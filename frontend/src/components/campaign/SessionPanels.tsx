@@ -28,7 +28,7 @@ import { SESSION_TAB_LOOKS, type SessionTab } from './sessionTabs';
 import ChatPanel from './ChatPanel';
 import DiceRoller from './DiceRoller';
 import VibeTracker from './VibeTracker';
-import InitiativeTracker from './InitiativeTracker';
+import InitiativeTracker, { type InitiativeReferenceProps } from './InitiativeTracker';
 import SessionControls from './SessionControls';
 import SessionHistory from './SessionHistory';
 import PersonalNotes from './PersonalNotes';
@@ -58,7 +58,7 @@ function useUnreadChatCount() {
   }, [socket, user]);
 }
 
-export default function SessionPanels() {
+export default function SessionPanels(props: InitiativeReferenceProps = {}) {
   const activeTab = useGameStore((s) => s.sessionTab);
   const compact = useCompactLayout();
   useUnreadChatCount();
@@ -103,7 +103,7 @@ export default function SessionPanels() {
           activeTab === 'initiative' ? 'animate-fade-in' : 'invisible'
         )}
       >
-        <InitiativeTracker />
+        <InitiativeTracker {...props} />
       </div>
 
       <div

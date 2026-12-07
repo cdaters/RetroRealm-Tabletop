@@ -1,3 +1,11 @@
+import { remapMix, mixRecordings } from '../validators/soundscapes';
+import { soundFitsMap } from './positionalSound';
+import { checkArchiveItemLocations } from './partyArchive';
+import { restorePrivateRooms } from './privateRoomArchive';
+import { CollectionError } from './roomCollectionDocuments';
+import { stageParty, type PartyMap } from './partyRecovery';
+import { remapAwardPayees } from './treasureAwardArchives';
+import { libraryId, placementsByMap, restoreGroups, restorePlacements } from './encounterArchives';
 import type { ImportedLightClocks } from './lightArchives';
 /**
  * Campaign Import Service
@@ -419,9 +427,9 @@ const WRITE_BATCH = 500;
  * 65,000 creatures) took the heap to about a gigabyte in one createMany and
  * stopped the server.
  */
-export async function inBatches<Row>(
-  items: unknown[],
-  prepare: (item: unknown) => Row | null,
+export async function inBatches<Row, Item = unknown>(
+  items: Item[],
+  prepare: (item: Item) => Row | null,
   write: (rows: Row[]) => Promise<unknown>
 ): Promise<number> {
   let written = 0;
@@ -715,10 +723,10 @@ async function moveIntoPlace(assets: StagedAsset[]): Promise<void> {
  * put in place: its asset rows (which outlive a deleted campaign), the
  * campaign with everything that cascades from it, and its folders.
  */
-async function undoImport(campaignId: string): Promise<void> {
+async function undoImport(campaignId: string, privateAssetIds: string[]): Promise<void> {
   try {
     await prisma.$transaction([
-      prisma.asset.deleteMany({ where: { campaignId } }),
+      prisma.asset.deleteMany({ where: { OR: [{ campaignId }, { id: { in: privateAssetIds } }] } }),
       prisma.campaign.deleteMany({ where: { id: campaignId } }),
     ]);
   } catch (error) {
@@ -817,7 +825,7 @@ export async function importCampaign(
     sayMissingTracks(campaignSettings.vibeSettings, audioIdMap, ambient !== undefined, report);
     const keptVibe = preserveAtmosphereAudio(periodsRemapped);
     const vibeSettings =
-      keptVibe && typeof keptVibe === 'object' && ambient ? { ...(keptVibe as Record<string, unknown>), atmosphereAudio: ambient } : keptVibe;
+      keptVibe && typeof keptVibe === 'object' && ambient ? { ...(keptVibe as Record<string, unknown>), atmosphereAudio: { ...ambient, paused: true, startedAt: null, positionMs: 0, revision: randomUUID() } } : keptVibe;
     const name = campaignName || campaignSettings.name;
     const gameSystem = importedGameSystem(
       campaignSettings.gameSystem,
@@ -826,12 +834,23 @@ export async function importCampaign(
       report,
     );
 
+    const rooms = campaignSettings.privateRooms;
+    if (rooms?.rooms.length !== manifestData.privateRoomCount || (rooms && !campaignSettings.encounters))
+      throw new ArchiveRefusedError('The private rooms do not match the archive manifest or encounter library.');
+    const party = campaignSettings.party;
+    if (party?.actors.length !== manifestData.privateSheetCount) throw new ArchiveRefusedError('The private sheet count does not match this archive.');
+    if (party && (gameSystem !== 'SHADOWDARK' || !importTokens)) throw new ArchiveRefusedError('Import the private Shadowdark party with its tokens.');
+    const awardHistory = campaignSettings.awardHistory;
+    if (awardHistory?.receipts.length !== manifestData.awardReceiptCount || (awardHistory && gameSystem !== 'SHADOWDARK'))
+      throw new ArchiveRefusedError('The treasure award history does not match this campaign archive.');
+    const roundLighting = gameSystem === 'SHADOWDARK' ? campaignSettings.roundLighting : undefined;
     // 6. Every row in one transaction: a failure anywhere leaves none of them.
     // A row's creation time is the transaction's own start unless it is
     // given one, and the Map Library and the asset library list by it, so
     // each asset and map is given its own, a millisecond apart, in the
     // archive's order.
     const importedAt = Date.now();
+    const privateFiles: string[] = [], privateAssetIds: string[] = [];
     let counts: Pick<ImportResult, 'mapCount' | 'tokenCount' | 'creatureCount' | 'tokenTemplateCount'>;
     try {
       counts = await prisma.$transaction(
@@ -849,19 +868,32 @@ export async function importCampaign(
               spiritLayerEnabled: campaignSettings.spiritLayerEnabled ?? false,
               spiritLayerStyle: campaignSettings.spiritLayerStyle ?? 'wispy',
               playersMayDraw: campaignSettings.playersMayDraw ?? true,
+              ...(roundLighting && {
+                soloWorkspaceEnabled: true, roundLights: true, lightRound: roundLighting.completed,
+                lightEncounter: roundLighting.interrupted ? randomUUID() : null,
+                lightEncounterRound: roundLighting.interrupted ? roundLighting.encounterRound : 0,
+              }),
             },
           });
           await tx.campaignMembership.create({
             data: { id: randomUUID(), userId: importingUserId, campaignId: newCampaignId, role: 'GM' },
           });
+          const sceneMaps = new Map((campaignSettings.soundscapes ?? []).map(group=>[group.mapIndex,group.scenes]));
+          const sceneFiles = (campaignSettings.soundscapes ?? []).flatMap(group=>group.scenes.flatMap(s=>mixRecordings(s.mix)));
+          const soundMaps = new Map((campaignSettings.mapSounds ?? []).map(group => [group.mapIndex, group.sources]));
+          const emitterFiles = new Set((campaignSettings.mapSounds ?? []).flatMap(group => group.sources.map(source => source.assetId)));
+          const privatePortraits = new Set(party?.actors.flatMap(a=>a.portrait ? [a.portrait] : []));
+          // Imported emitter files belong to the new GM. A hidden source must not become a named library entry for every seat.
+          const privateFilesForOwner = new Set([...privatePortraits, ...emitterFiles, ...sceneFiles, ...(campaignSettings.soundboard ?? []).map(cue => cue.assetId)]);
+          privateAssetIds.push(...assets.filter(a=>privateFilesForOwner.has(a.oldId)).map(a=>a.newId));
           if (assets.length > 0) {
             await tx.asset.createMany({
               data: assets.map((a, i) => ({
                 id: a.newId,
                 type: a.type,
-                scope: 'CAMPAIGN' as const,
+                scope: privateFilesForOwner.has(a.oldId) ? 'USER' as const : 'CAMPAIGN' as const,
                 uploadedById: importingUserId,
-                campaignId: newCampaignId,
+                campaignId: privateFilesForOwner.has(a.oldId) ? null : newCampaignId,
                 filename: a.filename,
                 originalName: a.originalName,
                 mimeType: a.mimeType,
@@ -881,7 +913,64 @@ export async function importCampaign(
           // so no more than one is in memory.
           let mapCount = 0;
           let tokenCount = 0;
+          for (const cue of campaignSettings.soundboard ?? []) {
+            const assetId = audioIdMap.get(cue.assetId);
+            if (!assetId) throw new ArchiveRefusedError('A prepared soundboard effect has a missing recording.');
+            await tx.campaignSoundCue.create({ data: { ...cue, assetId, campaignId: newCampaignId, revision: randomUUID() } });
+          }
+          for (const voice of campaignSettings.ambientLayers ?? []) {
+            const assetId = audioIdMap.get(voice.assetId);
+            if (!assetId) {
+              report.warn('An ambient layer was left out because its audio was missing.');
+              continue;
+            }
+            // An imported mix is prepared for the new GM. It has no active playback grant.
+            await tx.campaignAmbientVoice.create({ data: { ...voice, campaignId: newCampaignId, assetId,
+              revision: randomUUID(), grant: randomUUID(), startedAt: null, positionMs: 0 } });
+          }
+          const archive = campaignSettings.encounters;
+          const library = { creature: new Map<string, string>(), template: new Map<string, string>() };
+          const placements = placementsByMap(archive?.placements ?? [], manifestData.mapCount);
+          let creatureCount = 0;
+          let tokenTemplateCount = 0;
+          const importLibrary = async () => {
+            // Creatures
+            const creaturesEntry = directory.files.find((f) => f.path === 'creatures/creatures.json');
+            if (creaturesEntry) {
+              const creaturesRaw = await readListEntry(archivePath, creaturesEntry, total, 'creature', 'Creatures', report,
+                { max: IMPORT_LIMITS.MAX_CREATURES, one: 'creature', many: 'creatures' });
+              if (Array.isArray(creaturesRaw)) {
+                creatureCount = await inBatches(creaturesRaw, (raw) => {
+                  const row = prepareCreature(raw, { remapAsset, isTokenPicture, report });
+                  return row ? { ...row, id: libraryId(raw, archive ? library.creature : undefined), createdById: importingUserId, campaignId: newCampaignId } : null;
+                }, (data: Prisma.CreatureTemplateCreateManyInput[]) => tx.creatureTemplate.createMany({ data }));
+              }
+            }
+
+            // Token templates
+            const templatesEntry = directory.files.find((f) => f.path === 'token-templates/templates.json');
+            if (templatesEntry) {
+              const templatesRaw = await readListEntry(archivePath, templatesEntry, total, 'tokenTemplate', 'Token templates', report,
+                { max: IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, one: 'token template', many: 'token templates' });
+              if (Array.isArray(templatesRaw)) {
+                tokenTemplateCount = await inBatches(templatesRaw, (raw) => {
+                  const row = prepareTokenTemplate(raw, { remapAsset, isTokenPicture, report });
+                  return row ? { ...row, id: libraryId(raw, archive && row.type === 'npc' ? library.template : undefined), createdById: importingUserId, campaignId: newCampaignId } : null;
+                }, (data: Prisma.TokenTemplateCreateManyInput[]) => tx.tokenTemplate.createMany({ data }));
+              }
+            }
+
+          };
+          // Encounter members and placed creature links need their destination
+          // IDs before maps. Older archives retain their map-first import report.
+          if (archive) await importLibrary();
+          const groupIds = archive?.groups.map(() => randomUUID()) ?? [];
+          if (archive?.groups.length) {
+            await tx.encounterGroup.createMany({ data: restoreGroups(archive.groups, library, newCampaignId).map((g,i)=>({...g,id:groupIds[i]})) });
+          }
           let firstMapId: string | null = null;
+          const physicalLightIds = gameSystem === 'SHADOWDARK' ? { sources: new Set<string>(), items: new Set<string>() } : undefined;
+          const partyMaps = new Map<number, PartyMap>();
           const lightClocks: ImportedLightClocks = new Map();
           for (let i = 0; i < manifestData.mapCount; i++) {
             const mapEntry = directory.files.find((f) => f.path === `maps/map-${i}.json`);
@@ -904,13 +993,41 @@ export async function importCampaign(
               report.skip('map', `Map ${i + 1}`, NESTED_TOO_DEEP_REASON);
               continue;
             }
-            const prepared = prepareMap(mapRaw, { index: i, importTokens, remapAsset, isMapPicture, isTokenPicture, report, lightClocks });
+            const prepared = prepareMap(mapRaw, { index: i, importTokens, creatureIds: archive ? library.creature : undefined, remapAsset, isMapPicture, isTokenPicture, report, lightClocks, physicalLightIds, allowRoundLights: !!roundLighting });
             if (!prepared) continue;
 
             const mapId = randomUUID();
             await tx.map.create({
               data: { ...prepared.data, id: mapId, campaignId: newCampaignId, createdAt: new Date(importedAt + assets.length + i) },
             });
+            for (const source of soundMaps.get(i) ?? []) {
+              const assetId = audioIdMap.get(source.assetId);
+              if (!assetId || !soundFitsMap(source, prepared.data.width, prepared.data.height))
+                throw new ArchiveRefusedError('A prepared map sound has a missing file or a position outside its map.');
+              await tx.mapSoundEmitter.create({ data: { ...source, zonePoints: source.zonePoints ?? undefined, assetId, mapId, revision: randomUUID(), grant: randomUUID(), startedAt: null } });
+            }
+            for (const scene of sceneMaps.get(i) ?? []) {
+              const mix=remapMix(scene.mix,id=>{
+                const mapped=audioIdMap.get(id);
+                if (!mapped) throw new ArchiveRefusedError('A saved soundscape recording is missing.');
+                return mapped;
+              });
+              if (mix.sources.some(source=>!soundFitsMap(source,prepared.data.width,prepared.data.height)))
+                throw new ArchiveRefusedError('A saved soundscape source lies outside the map.');
+              await tx.mapSoundscape.create({data:{mapId,sceneKey:scene.sceneKey,name:scene.name,mix,revision:randomUUID()}});
+            }
+            sceneMaps.delete(i);
+            soundMaps.delete(i);
+            if (party || rooms) partyMaps.set(i, { id: mapId, width: prepared.data.width, height: prepared.data.height,
+              gridSize: prepared.data.gridSize ?? 50, tokenIds: new Map(prepared.tokenIds) });
+            const receipts = placements.get(i);
+            if (receipts) {
+              await tx.encounterPlacement.createMany({ data: restorePlacements(receipts, mapId, prepared.tokenIds) });
+              placements.delete(i);
+            }
+            if (prepared.groundBindings.length) {
+              await tx.gearLightItem.createMany({ data: prepared.groundBindings.map(binding => ({ ...binding, mapId })) });
+            }
             // In one statement, after their map, with no author and each a
             // millisecond after the last, so drawings with the same sortKey
             // keep the archive's order.
@@ -926,6 +1043,17 @@ export async function importCampaign(
             mapCount++;
             tokenCount += prepared.tokenCount;
           }
+          if (sceneMaps.size || soundMaps.size) throw new ArchiveRefusedError('A map with prepared audio could not be restored.');
+          if (placements.size) throw new ArchiveRefusedError('A map with encounter placement history could not be restored.');
+          if (physicalLightIds && (party || rooms)) {
+            checkArchiveItemLocations(party, rooms?.dropped.map(row => row.magic.itemId) ?? [], physicalLightIds);
+          }
+          if (rooms) {
+            await restorePrivateRooms(tx,rooms,newCampaignId,partyMaps,groupIds,importingUserId,privateFiles,privateAssetIds);
+            const pending = rooms.rooms.filter(r=>r.discovery).length;
+            if (pending) report.warn(pending+' recovered discoveries are private. Review each in the keyed location before sharing.');
+          }
+          const actorIds = party ? await stageParty(tx, party, newCampaignId, partyMaps, lightClocks, !!roundLighting, id => isTokenPicture(id) ? remapAsset(id) : null) : undefined;
           if (lightClocks.size > 0) {
             await tx.lightClock.createMany({
               data: [...lightClocks.values()].map((clock) => ({ ...clock, campaignId: newCampaignId })),
@@ -936,34 +1064,12 @@ export async function importCampaign(
             await tx.campaign.update({ where: { id: newCampaignId }, data: { currentMapId: firstMapId } });
           }
 
-          // Creatures
-          let creatureCount = 0;
-          const creaturesEntry = directory.files.find((f) => f.path === 'creatures/creatures.json');
-          if (creaturesEntry) {
-            const creaturesRaw = await readListEntry(archivePath, creaturesEntry, total, 'creature', 'Creatures', report,
-              { max: IMPORT_LIMITS.MAX_CREATURES, one: 'creature', many: 'creatures' });
-            if (Array.isArray(creaturesRaw)) {
-              creatureCount = await inBatches(creaturesRaw, (raw) => {
-                const row = prepareCreature(raw, { remapAsset, isTokenPicture, report });
-                return row ? { ...row, id: randomUUID(), createdById: importingUserId, campaignId: newCampaignId } : null;
-              }, (data: Prisma.CreatureTemplateCreateManyInput[]) => tx.creatureTemplate.createMany({ data }));
-            }
+          if (!archive) await importLibrary();
+          if (awardHistory?.receipts.length) {
+            const receipts = remapAwardPayees(awardHistory.receipts,actorIds);
+            await inBatches(receipts, row => ({ ...row, createdAt: new Date(row.createdAt), campaignId: newCampaignId }),
+              data => tx.treasureAward.createMany({ data }));
           }
-
-          // Token templates
-          let tokenTemplateCount = 0;
-          const templatesEntry = directory.files.find((f) => f.path === 'token-templates/templates.json');
-          if (templatesEntry) {
-            const templatesRaw = await readListEntry(archivePath, templatesEntry, total, 'tokenTemplate', 'Token templates', report,
-              { max: IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, one: 'token template', many: 'token templates' });
-            if (Array.isArray(templatesRaw)) {
-              tokenTemplateCount = await inBatches(templatesRaw, (raw) => {
-                const row = prepareTokenTemplate(raw, { remapAsset, isTokenPicture, report });
-                return row ? { ...row, id: randomUUID(), createdById: importingUserId, campaignId: newCampaignId } : null;
-              }, (data: Prisma.TokenTemplateCreateManyInput[]) => tx.tokenTemplate.createMany({ data }));
-            }
-          }
-
           return { mapCount, tokenCount, creatureCount, tokenTemplateCount };
         },
         { maxWait: 10_000, timeout: IMPORT_TRANSACTION_TIMEOUT_MS }
@@ -971,6 +1077,8 @@ export async function importCampaign(
     } catch (error) {
       // Nothing was written. A problem with the archive is said in words;
       // anything else is the server's, and its detail is for the log.
+      await Promise.all(privateFiles.map(file=>fs.promises.rm(file,{force:true})));
+      if (error instanceof CollectionError) throw new ArchiveRefusedError(error.message);
       if (error instanceof ArchiveRefusedError) throw error;
       logger.error('Campaign import could not be saved', { error: errorMessage(error), importingUserId });
       throw new CampaignImportFailedError();
@@ -981,7 +1089,8 @@ export async function importCampaign(
       await moveIntoPlace(assets);
     } catch (error) {
       logger.error('Campaign import could not move its files into place', { campaignId: newCampaignId, error: errorMessage(error) });
-      await undoImport(newCampaignId);
+      await undoImport(newCampaignId, privateAssetIds);
+      await Promise.all(privateFiles.map(file=>fs.promises.rm(file,{force:true})));
       throw new CampaignImportFailedError();
     }
 

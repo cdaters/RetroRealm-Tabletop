@@ -47,7 +47,8 @@ export function lightHolders(tokens: unknown): Map<string, LightHolder> {
   return new Map((Array.isArray(tokens) ? tokens as LightHolder[] : []).map((token) => [token.id, token]));
 }
 
-export function clockRemaining(clock: Pick<LightClockSnapshot, 'deadline' | 'remainingMs'>, now: number): number {
+export function clockRemaining(clock: Pick<LightClockSnapshot, 'deadline' | 'remainingMs' | 'remainingRounds'>, now: number): number {
+  if (clock.remainingRounds !== undefined) return clock.remainingRounds;
   return clock.deadline === null ? clock.remainingMs : Math.max(0, clock.deadline - now);
 }
 
@@ -94,7 +95,7 @@ export function detachDeletedHolder(map: MapLightData, tokenId: string): StoredL
         tokenId: null,
         plane: holder.layer ?? 'token',
         revision: management.revision + 1,
-        ...(management.fuel ? { fuel: { ...management.fuel, remainingMs: 0, clockId: null } } : {}),
+        ...(management.fuel ? { fuel: { ...management.fuel, remainingMs: 0, ...(management.fuel.durationRounds ? { remainingRounds: 0 } : {}), clockId: null } } : {}),
       },
     };
   });

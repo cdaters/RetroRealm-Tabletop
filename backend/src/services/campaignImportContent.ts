@@ -1,3 +1,5 @@
+import { fitsIlluminationMap } from '../validators/illuminationPlan';
+import { importDroppedLights, type GroundBinding, type PhysicalLightIds } from './droppedLightArchives';
 import { importManagedLights, type ImportedLightClocks } from './lightArchives';
 /**
  * What a campaign archive's maps, tokens, walls and lights become on import.
@@ -144,7 +146,10 @@ export interface MapContext {
   /** The map's place in the archive, from 0. */
   index: number;
   importTokens: boolean;
+  creatureIds?: Map<string, string>;
   lightClocks?: ImportedLightClocks;
+  allowRoundLights?: boolean;
+  physicalLightIds?: PhysicalLightIds;
   /** The new address of an asset the archive names, or null. */
   remapAsset: (ref: string | null | undefined) => string | null;
   /** Whether the asset the archive names `ref` was imported as a map picture. */
@@ -158,6 +163,8 @@ export interface MapContext {
 export interface PreparedMap {
   data: Omit<Prisma.MapUncheckedCreateInput, 'id' | 'campaignId'>;
   tokenCount: number;
+  tokenIds: Map<string, string>;
+  groundBindings: GroundBinding[];
   /** Its drawings, in the archive's order, written once the map is. */
   drawings: PreparedDrawing[];
 }
@@ -202,8 +209,14 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
   const tokens = ctx.importTokens ? prepareTokens(map.tokens, map, name, ctx, tokenIds) : [];
   const wallSegments = prepareWalls(map.wallSegments, map, say);
   const lights = prepareLights(map.lights, map, say);
+  let groundBindings: GroundBinding[] = [];
   if (ctx.lightClocks) {
-    lights.push(...importManagedLights(map.managedLights, map, tokenIds, ctx.lightClocks, MAX_LIGHT_SOURCES - lights.length, say));
+    lights.push(...importManagedLights(map.managedLights, map, tokenIds, ctx.lightClocks, MAX_LIGHT_SOURCES - lights.length, say, ctx.allowRoundLights));
+    if (ctx.physicalLightIds) {
+      const ground = importDroppedLights(map.droppedLights, map, ctx.lightClocks, ctx.physicalLightIds, MAX_LIGHT_SOURCES - lights.length, !!ctx.allowRoundLights, say);
+      lights.push(...ground.lights);
+      groundBindings = ground.bindings;
+    }
   }
 
   // Fog whose grid is not the map's would be rebuilt fully hidden the first
@@ -229,10 +242,14 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
     }
     return address;
   };
+  if (map.illuminationRegions && !fitsIlluminationMap(map.illuminationRegions,map.width,map.height)) {
+    report.skip('map',name,'A lighting region extends beyond its archived map.');
+    return null;
+  }
   const imageUrl = picture(map.imageAssetRef, 'picture') || '';
   const spiritLayerUrl = picture(map.spiritLayerAssetRef, 'spirit layer picture');
   return {
-    tokenCount: tokens.length,
+    tokenCount: tokens.length, tokenIds, groundBindings,
     drawings,
     data: {
       name,
@@ -254,7 +271,9 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
       // Absent in archives from before 1.5.0: leave the column default, which
       // keeps fog on, as those maps always had it.
       ...(map.fogEnabled !== undefined ? { fogEnabled: map.fogEnabled } : {}),
+      ...(map.illuminationRegions?.length && { illuminationPlan: { create: { revision:1, regions:map.illuminationRegions } } }),
       ...(map.globalIllumination !== undefined ? { globalIllumination: map.globalIllumination } : {}),
+      ...(map.explorePaths && { explorePaths: true, protectedArtwork: true }),
       ...(map.explorationEnabled !== undefined ? { explorationEnabled: map.explorationEnabled } : {}),
       lights: lights as unknown as Prisma.InputJsonValue,
     },
@@ -328,6 +347,7 @@ function prepareTokens(
     if (typeof oldId === 'string' && !tokenIds.has(oldId)) tokenIds.set(oldId, id);
     tokens.push({
       ...token,
+      ...(ctx.creatureIds && { creatureTemplateId: ctx.creatureIds.get(token.creatureTemplateId ?? '') ?? null }),
       id,
       imageUrl,
       position,

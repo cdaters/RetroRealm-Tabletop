@@ -20,7 +20,7 @@
  * document as a page.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, FileText, Loader2, Pencil, Save, X } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
 import { Modal, Button, Textarea } from '@/components/ui';
@@ -71,6 +71,7 @@ interface DocumentReaderProps {
   /** The asset id. */
   documentId: string | null;
   name: string;
+  heading?: string;
   /** The stored file's name, which decides how it is shown (documentFormat). */
   filename: string;
   /** 'overlay' when opened from inside another modal, so it stacks above it. */
@@ -89,6 +90,7 @@ export default function DocumentReader({
   isOpen,
   onClose,
   documentId,
+  heading,
   name,
   filename,
   layer = 'base',
@@ -114,6 +116,15 @@ export default function DocumentReader({
   const url = documentId ? api.getDocumentUrl(documentId) : '';
 
   // Text formats are fetched and rendered here. A PDF is left to the iframe.
+  const markdownView = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const name = heading?.trim().toLowerCase();
+    if (!isOpen || !name || !text || loading || editing || !markdownView.current) return;
+    const target = Array.from(markdownView.current.querySelectorAll('h1,h2,h3,h4,h5,h6'))
+      .find(element => element.textContent?.trim().toLowerCase() === name);
+    target?.scrollIntoView?.({ block: 'start' });
+  }, [editing, heading, isOpen, loading, text]);
+
   useEffect(() => {
     setEditing(false);
     setConfirmingDiscard(null);
@@ -326,7 +337,7 @@ export default function DocumentReader({
         ) : format === 'markdown' ? (
           /* The shared renderer: raw HTML off, unsafe links stripped, tables and
              single-newline breaks on. See components/common/Markdown. */
-          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 rounded-lg border border-moss-green/20 bg-parchment/60 prose-notes">
+          <div ref={markdownView} className="flex-1 min-h-0 overflow-y-auto px-4 py-3 rounded-lg border border-moss-green/20 bg-parchment/60 prose-notes">
             <Markdown>{text ?? ''}</Markdown>
           </div>
         ) : (

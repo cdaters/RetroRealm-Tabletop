@@ -70,7 +70,7 @@ The arrangement of the sheet, its titled story notes, its era, residence and bir
 
 RetroRealm Tabletop is an independent product published under the Shadowdark RPG Third-Party License and is not affiliated with The Arcane Library, LLC. Shadowdark RPG © 2023 The Arcane Library, LLC.
 
-The original sheet records player-entered character and creature data. Rules references are to the core rulebook, pp. 15, 33–35, 39, 44, 88–89, 189 and 269.
+The application supports Shadowdark characters, inventory, lighting and GM-authored content. The optional solo workspace implements procedures referenced in SoloDark by Kelsey Dionne and The Arcane Library. Populated official tables, adventures and commercial packs are supplied separately by their owners. Rules references are to the core rulebook, pp. 15, 33–35, 39, 44, 88–89, 189 and 269.
 
 ## CozyVTT's own material
 

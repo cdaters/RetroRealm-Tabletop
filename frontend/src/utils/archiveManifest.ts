@@ -170,6 +170,9 @@ function asPreview(value: unknown): CampaignImportPreview | null {
   if (!isText(m.exportedAt) || !isText(m.exportedFrom) || !isText(m.gameSystem)) return null;
   if (!isText(m.campaignName) || m.campaignName.length === 0) return null;
   const counts = [m.mapCount, m.tokenCount, m.creatureCount, m.tokenTemplateCount, m.assetCount, m.totalSizeBytes];
+  if (m.privateRoomCount !== undefined && (!isCount(m.privateRoomCount) || m.privateRoomCount > 10000)) return null;
+  if (m.privateSheetCount !== undefined && (!isCount(m.privateSheetCount) || m.privateSheetCount > 1000)) return null;
+  if (m.awardReceiptCount !== undefined && (!isCount(m.awardReceiptCount) || m.awardReceiptCount > 10000)) return null;
   if (!counts.every(isCount) || typeof m.includesAudio !== 'boolean') return null;
   return {
     formatVersion: m.formatVersion,
@@ -183,6 +186,9 @@ function asPreview(value: unknown): CampaignImportPreview | null {
     tokenTemplateCount: m.tokenTemplateCount as number,
     assetCount: m.assetCount as number,
     includesAudio: m.includesAudio,
+    ...(m.privateRoomCount !== undefined && { privateRoomCount: m.privateRoomCount }),
+    ...(m.privateSheetCount !== undefined && { privateSheetCount: m.privateSheetCount }),
+    ...(m.awardReceiptCount !== undefined && { awardReceiptCount: m.awardReceiptCount }),
     totalSizeBytes: m.totalSizeBytes as number,
   };
 }

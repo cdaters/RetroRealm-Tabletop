@@ -42,7 +42,8 @@ export interface MaskableToken {
   controlledBy?: string | null;
   type?: string;
   disposition?: unknown;
-  hp?: { current: number } | null;
+  hp?: { current: number; max?: number } | null;
+  healthBand?: 'Uninjured' | 'Wounded' | 'Badly wounded' | 'Down';
   downed?: boolean;
   showHpBar?: boolean;
   initiative?: number | null;
@@ -160,6 +161,16 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean): T 
   // character uses the sheet's live HP, which can differ from the token copy.
   if (token.visible && token.type !== 'object' && !token.characterId && token.hp?.current === 0) {
     sent.downed = true;
+  }
+  // Derive the selected band here, before the observer loses the hit points.
+  // The mask for an obscured creature below also removes this band.
+  const style = token.metadata?.healthReportStyle;
+  if (token.visible && token.type === 'npc' && !token.characterId && !token.showHpBar &&
+      (style === 'words' || style === 'bar') && token.hp?.max && token.hp.max > 0) {
+    const { current, max } = token.hp;
+    if (current <= 0) sent.healthBand = 'Down';
+    else if (current >= max) sent.healthBand = 'Uninjured';
+    else sent.healthBand = current * 2 <= max ? 'Badly wounded' : 'Wounded';
   }
   if (!(own || token.showHpBar === true)) delete sent.hp;
   if (!own) {

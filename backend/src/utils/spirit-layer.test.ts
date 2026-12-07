@@ -522,7 +522,7 @@ describe('filterMapData on a whole map', () => {
   const lantern = { id: 'lantern', x: 800, y: 250, brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: false };
 
   const row: MapRow = {
-    wallsBlockMovement: false,
+    protectedArtwork: false, wallsBlockMovement: false,
     doorReachFeet: null,
     id: 'map-1',
     campaignId: 'campaign-1',
@@ -544,6 +544,8 @@ describe('filterMapData on a whole map', () => {
     fogEnabled: true,
     globalIllumination: true,
     explorationEnabled: true,
+    explorePaths: false,
+    explorationVersions: {},
     lights: [torch, lantern],
     createdAt: new Date('2026-10-01T10:00:00Z'),
     updatedAt: new Date('2026-10-02T10:00:00Z'),
@@ -557,13 +559,18 @@ describe('filterMapData on a whole map', () => {
     fogData: null,
   };
 
+  // The persisted artwork policy is private to the server for every role.
+  const { protectedArtwork, explorationVersions, ...publicRow } = row;
+
   it('sends the GM the stored map, without its annotations', () => {
-    expect(filterMapData(row, 'GM', true, 'dm-user')).toStrictEqual({ ...row, annotations: [] });
+    expect(protectedArtwork).toBe(false);
+    expect(explorationVersions).toEqual({});
+    expect(filterMapData(row, 'GM', true, 'dm-user')).toStrictEqual({ ...publicRow, annotations: [] });
   });
 
   it('sends a player on the material plane what they see of it there, and no spirit layer', () => {
     expect(filterMapData(row, 'PLAYER', false, 'player-a')).toStrictEqual({
-      ...row,
+      ...publicRow,
       ...asPlayersHaveIt,
       tokens: [fighterSent, goblinSent],
       spiritLayerUrl: null,
@@ -573,7 +580,7 @@ describe('filterMapData on a whole map', () => {
 
   it('sends a player on the spirit plane what they see of it there, and its picture', () => {
     expect(filterMapData(row, 'PLAYER', true, 'player-b')).toStrictEqual({
-      ...row,
+      ...publicRow,
       ...asPlayersHaveIt,
       tokens: [ghostSent, wisp],
       annotations: [],
@@ -582,7 +589,7 @@ describe('filterMapData on a whole map', () => {
 
   it('sends a spectator no tokens on a lit map, and the rest as a player has it', () => {
     expect(filterMapData(row, 'SPECTATOR', false, 'spectator-c')).toStrictEqual({
-      ...row,
+      ...publicRow,
       ...asPlayersHaveIt,
       tokens: [],
       spiritLayerUrl: null,
